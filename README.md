@@ -45,16 +45,21 @@ To use Artnae from another CMake project, add this repository with `add_subdirec
 ```cpp
 #include <Artnae/Core/Application.hpp>
 #include <Artnae/Core/ApplicationRunner.hpp>
+#include <Artnae/Math/Functions.hpp>
+#include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Platform/Window.hpp>
+#include <Artnae/Renderer/OpenGLRenderer.hpp>
 
 #include <iostream>
+#include <array>
 #include <string>
 
 class DemoApplication final : public Artnae::Core::Application
 {
 public:
-    explicit DemoApplication(Artnae::Platform::Window& MainWindow)
-        : MainWindow(MainWindow)
+    DemoApplication(Artnae::Platform::Window& MainWindow, Artnae::Renderer::OpenGLRenderer& Renderer,
+        Artnae::Physics::PhysicsWorld& PhysicsWorld, Artnae::Physics::RigidBodyId BodyId)
+        : MainWindow(MainWindow), Renderer(Renderer), PhysicsWorld(PhysicsWorld), BodyId(BodyId)
     {
     }
 
@@ -65,30 +70,77 @@ public:
         if (Frame.Input.WasKeyPressed(Artnae::Platform::KeyCode::Escape))
         {
             MainWindow.Close();
+            return;
+        }
+
+        Artnae::Physics::RigidBodyTransform BodyTransform;
+        std::string ErrorMessage;
+        (void)PhysicsWorld.Step(Frame.FrameDuration.Seconds, ErrorMessage);
+        if (!ErrorMessage.empty() || !PhysicsWorld.GetTransform(BodyId, BodyTransform, ErrorMessage) ||
+            !Renderer.Clear({0.08F, 0.10F, 0.14F, 1.0F}, ErrorMessage))
+        {
+            Successful = false;
+            MainWindow.Close();
+            return;
+        }
+
+        const std::array<Artnae::Renderer::Vertex, 3> Triangle{{
+            {{-0.08F, -0.08F, 0.0F}, {0.95F, 0.65F, 0.16F, 1.0F}},
+            {{0.08F, -0.08F, 0.0F}, {0.95F, 0.65F, 0.16F, 1.0F}},
+            {{0.0F, 0.08F, 0.0F}, {0.95F, 0.65F, 0.16F, 1.0F}}}};
+        const auto Model = Artnae::Math::CreateTransform(
+            BodyTransform.Position, BodyTransform.Rotation, {1.0F, 1.0F, 1.0F});
+        if (!Renderer.DrawTriangles(Triangle, Model, ErrorMessage) || !Renderer.Present(ErrorMessage))
+        {
+            Successful = false;
+            MainWindow.Close();
         }
     }
 
     void OnShutdown() noexcept override {}
+    [[nodiscard]] bool WasSuccessful() const noexcept { return Successful; }
 
 private:
     Artnae::Platform::Window& MainWindow;
+    Artnae::Renderer::OpenGLRenderer& Renderer;
+    Artnae::Physics::PhysicsWorld& PhysicsWorld;
+    Artnae::Physics::RigidBodyId BodyId;
+    bool Successful = true;
 };
 
 int main()
 {
     Artnae::Platform::Window MainWindow;
+    Artnae::Renderer::OpenGLRenderer Renderer;
+    Artnae::Physics::PhysicsWorld PhysicsWorld;
     std::string ErrorMessage;
-    if (!MainWindow.Create({}, ErrorMessage))
+    Artnae::Platform::WindowDescription WindowSettings;
+    WindowSettings.GraphicsSurface = true;
+    if (!MainWindow.Create(WindowSettings, ErrorMessage) ||
+        !Renderer.Initialize(MainWindow, ErrorMessage) ||
+        !PhysicsWorld.Initialize({{}, 1.0F / 60.0F, 8}, ErrorMessage))
     {
         std::cerr << ErrorMessage << '\n';
         return 1;
     }
 
-    DemoApplication App(MainWindow);
+    Artnae::Physics::RigidBodyDescription BodySettings;
+    BodySettings.Shape = Artnae::Physics::CollisionShapeType::Sphere;
+    BodySettings.Position = {0.0F, 0.0F, 0.0F};
+    Artnae::Physics::RigidBodyId BodyId = 0;
+    if (!PhysicsWorld.CreateRigidBody(BodySettings, BodyId, ErrorMessage))
+    {
+        std::cerr << ErrorMessage << '\n';
+        return 1;
+    }
+
+    DemoApplication App(MainWindow, Renderer, PhysicsWorld, BodyId);
     const auto Result = Artnae::Core::ApplicationRunner{}.Run(App, MainWindow);
-    return Result.Status == Artnae::Core::ApplicationRunStatus::Completed ? 0 : 1;
+    return Result.Status == Artnae::Core::ApplicationRunStatus::Completed && App.WasSuccessful() ? 0 : 1;
 }
 ```
+
+This sample initializes the window, renderer, and physics world; the update callback advances physics with frame time, reads a body transform, draws a colored triangle at that transform, and presents the frame. In a production application, pass a fixed-step scheduler's accumulated fixed step to physics when tighter control over simulation cadence is needed.
 
 `ApplicationRunner` defaults to a 60 Hz frame cap. Set `ApplicationRunSettings::TargetFrameRate` to `0.0` if a renderer provides its own pacing. Keyboard and mouse state and the available gamepad axes/buttons are exposed through `ApplicationFrame::Input`; event and input views are valid only during the update callback.
 

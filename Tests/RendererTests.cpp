@@ -1,4 +1,5 @@
 #include <Artnae/Platform/Window.hpp>
+#include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Renderer/OpenGLRenderer.hpp>
 
 #include <array>
@@ -52,6 +53,22 @@ int main()
         ErrorMessage.empty())
     {
         return 5;
+    }
+    Artnae::Physics::PhysicsWorld PhysicsWorld;
+    Artnae::Physics::PhysicsWorldDescription PhysicsSettings;
+    PhysicsSettings.Gravity = {};
+    Artnae::Physics::RigidBodyId BodyId = 0;
+    if (!PhysicsWorld.Initialize(PhysicsSettings, ErrorMessage) ||
+        !PhysicsWorld.CreateRigidBody({}, BodyId, ErrorMessage) ||
+        PhysicsWorld.Step(1.0 / 60.0, ErrorMessage) != 1)
+    {
+        return 7;
+    }
+    Artnae::Physics::RigidBodyTransform BodyTransform;
+    if (!PhysicsWorld.GetTransform(BodyId, BodyTransform, ErrorMessage) ||
+        BodyTransform.Position.X != 0.0F || BodyTransform.Position.Y != 0.0F || BodyTransform.Position.Z != 0.0F)
+    {
+        return 8;
     }
     Window.Close();
     if (MovedRenderer.IsInitialized())
