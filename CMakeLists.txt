@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.4.0 LANGUAGES C CXX)
+project(Artnae VERSION 0.5.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(ARTNAE_BUILD_TESTS_DEFAULT ON)
@@ -13,6 +13,19 @@ set(GLM_BUILD_LIBRARY OFF CACHE BOOL "Build GLM's optional compiled library")
 set(GLM_BUILD_TESTS OFF CACHE BOOL "Build GLM's own tests")
 set(GLM_BUILD_INSTALL OFF CACHE BOOL "Install GLM separately from Artnae")
 add_subdirectory(External/GLM EXCLUDE_FROM_ALL)
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build Bullet's required libraries as static libraries")
+set(BUILD_BULLET3 OFF CACHE BOOL "Disable Bullet 3 GPU compute modules")
+set(BUILD_PYBULLET OFF CACHE BOOL "Disable Bullet Python bindings")
+set(BUILD_CPU_DEMOS OFF CACHE BOOL "Disable Bullet demos")
+set(BUILD_OPENGL3_DEMOS OFF CACHE BOOL "Disable Bullet OpenGL demos")
+set(BUILD_BULLET2_DEMOS OFF CACHE BOOL "Disable Bullet demos")
+set(BUILD_EXTRAS OFF CACHE BOOL "Disable Bullet optional extras")
+set(BUILD_UNIT_TESTS OFF CACHE BOOL "Disable Bullet's upstream tests")
+set(INSTALL_LIBS OFF CACHE BOOL "Do not install Bullet separately from Artnae")
+set(INSTALL_CMAKE_FILES OFF CACHE BOOL "Do not install Bullet CMake files separately from Artnae")
+set(USE_GRAPHICAL_BENCHMARK OFF CACHE BOOL "Disable Bullet graphical benchmarks")
+add_subdirectory(External/Bullet EXCLUDE_FROM_ALL)
 
 set(SDL_SHARED OFF CACHE BOOL "Build SDL3 as a shared library")
 set(SDL_STATIC ON CACHE BOOL "Build SDL3 as a static library")
@@ -34,6 +47,7 @@ add_subdirectory(External/SDL3 EXCLUDE_FROM_ALL)
 add_library(Artnae STATIC
     src/Core/ApplicationRunner.cpp
     src/Math/Math.cpp
+    src/Physics/PhysicsWorld.cpp
     src/Platform/EventQueue.cpp
     src/Platform/InputState.cpp
     src/Platform/Window.cpp
@@ -49,8 +63,9 @@ target_include_directories(Artnae
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(Artnae PRIVATE SDL3::SDL3 glm::glm-header-only)
+target_link_libraries(Artnae PRIVATE SDL3::SDL3 glm::glm-header-only BulletDynamics BulletCollision LinearMath)
 target_include_directories(Artnae SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/External/GLM)
+target_include_directories(Artnae SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/External/Bullet/src)
 
 if(MSVC)
     target_compile_options(Artnae PRIVATE /W4 /permissive-)

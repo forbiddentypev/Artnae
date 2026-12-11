@@ -6,24 +6,25 @@ Artnae is a framework, not a complete game engine. Vehicle handling, race rules,
 
 ## Project status
 
-**Early foundation (0.4.0).** Artnae provides a C++20 library with SDL3 windowing, keyboard/mouse/gamepad input, event delivery, application lifecycle and timing, a bounded fixed-step scheduler, framework-owned vector/quaternion/matrix math, and an initial OpenGL renderer for vertex-colored triangles. The renderer supports OpenGL 3.3 Core and OpenGL ES 3.0 contexts. Physics, resource loading, and other planned modules remain in progress.
+**Early foundation (0.5.0).** Artnae provides a C++20 library with SDL3 windowing and input, application lifecycle and timing, framework-owned math types, an OpenGL renderer for vertex-colored triangles, and a Bullet-backed rigid-body world with box and sphere shapes. Physics simulation uses a bounded fixed timestep. Resource loading, audio, scene organization, and other planned modules remain in progress.
 
 ## Design direction
 
 - C++20 and CMake
 - SDL3 3.4.22 for the initial platform and input integration
 - OpenGL 3.3 Core / OpenGL ES 3.0 for the initial renderer backend
-- GLM 1.0.3 for the internal math implementation; Bullet Physics, OpenAL Soft, Assimp, and stb_image remain proposed dependencies
+- GLM 1.0.3 for the internal math implementation and Bullet Physics 3.25 for rigid-body simulation
+- OpenAL Soft, Assimp, and stb_image remain proposed dependencies
 - Artnae-owned public interfaces that isolate third-party APIs
 - Explicit module boundaries, predictable ownership, and offline-capable applications
 
-SDL3 is pinned as a submodule at the `release-3.4.22` tag (commit `4efb4a0d95e8187a77f2574d197e6843e483c5bf`) and retains its upstream zlib license. GLM is pinned at tag `1.0.3` (commit `8d1fd52e5ab5590e2c81768ace50c72bae28f2ed`); Artnae uses its MIT license. Other listed dependencies remain proposals; versions and licenses will be documented before integration.
+SDL3 is pinned as a submodule at the `release-3.4.22` tag (commit `4efb4a0d95e8187a77f2574d197e6843e483c5bf`) and retains its upstream zlib license. GLM is pinned at tag `1.0.3` (commit `8d1fd52e5ab5590e2c81768ace50c72bae28f2ed`); Artnae uses its MIT license. Bullet is pinned at tag `3.25` (commit `2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5`) and retains its upstream zlib license. Bullet examples, extras, Python bindings, and upstream tests are disabled in Artnae's build. OpenAL Soft, Assimp, and stb_image remain proposals.
 
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md) — repository structure, module responsibilities, and dependency boundaries
 
-Math uses column-major matrices, column vectors, right-to-left transform composition, a right-handed view space, and OpenGL's negative-one-to-one clip depth. Renderer windows must be created with `WindowDescription::GraphicsSurface = true`; closing the window shuts down its attached renderer. OpenGL calls and SDL types stay inside the renderer implementation.
+Math uses column-major matrices, column vectors, right-to-left transform composition, a right-handed view space, and OpenGL's negative-one-to-one clip depth. Renderer windows must be created with `WindowDescription::GraphicsSurface = true`; closing the window shuts down its attached renderer. Physics accepts Artnae math values and owns collision shapes and rigid bodies through IDs; its `Step` call applies the configured fixed step and maximum substep count. OpenGL, Bullet, and SDL types stay inside their implementation modules.
 
 Detailed project planning notes are maintained locally and are not part of the repository.
 

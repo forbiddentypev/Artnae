@@ -1,6 +1,7 @@
 #include <Artnae/Core/Application.hpp>
 #include <Artnae/Core/ApplicationRunner.hpp>
 #include <Artnae/Math/Functions.hpp>
+#include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Platform/Window.hpp>
 #include <Artnae/Time/FixedStepScheduler.hpp>
 #include <Artnae/Time/FrameTimer.hpp>
@@ -132,6 +133,54 @@ namespace
             "scheduler rejects negative frame duration");
         CheckThrows([&Scheduler] { (void)Scheduler.Advance(std::numeric_limits<double>::infinity()); },
             "scheduler rejects non-finite frame duration");
+    }
+
+    void TestPhysicsWorld()
+    {
+        Artnae::Physics::PhysicsWorld World;
+        std::string ErrorMessage;
+        Check(!World.Step(1.0 / 60.0, ErrorMessage) && !ErrorMessage.empty(),
+            "physics world reports stepping before initialization");
+        Check(World.Initialize({}, ErrorMessage), "physics world initializes with fixed-step defaults");
+
+        Artnae::Physics::RigidBodyDescription FloorDescription;
+        FloorDescription.Mass = 0.0F;
+        FloorDescription.HalfExtents = {10.0F, 0.5F, 10.0F};
+        FloorDescription.Position = {0.0F, -0.5F, 0.0F};
+        Artnae::Physics::RigidBodyId FloorId = 0;
+        Check(World.CreateRigidBody(FloorDescription, FloorId, ErrorMessage) && FloorId != 0,
+            "physics world creates a static box body");
+
+        Artnae::Physics::RigidBodyDescription BodyDescription;
+        BodyDescription.Position = {0.0F, 3.0F, 0.0F};
+        Artnae::Physics::RigidBodyId BodyId = 0;
+        Check(World.CreateRigidBody(BodyDescription, BodyId, ErrorMessage) && BodyId != FloorId,
+            "physics world creates a dynamic rigid body");
+        Check(!World.SetLinearVelocity(FloorId, {0.0F, 1.0F, 0.0F}, ErrorMessage) && !ErrorMessage.empty(),
+            "physics world rejects velocity on static bodies");
+        Check(!World.ApplyCentralForce(FloorId, {1.0F, 0.0F, 0.0F}, ErrorMessage) && !ErrorMessage.empty(),
+            "physics world rejects force on static bodies");
+        Check(World.SetLinearVelocity(BodyId, {0.0F, 0.0F, 0.0F}, ErrorMessage),
+            "physics world sets dynamic body velocity");
+        Check(World.ApplyCentralForce(BodyId, {1.0F, 0.0F, 0.0F}, ErrorMessage),
+            "physics world applies force to dynamic bodies");
+        Check(World.Step(1.0, ErrorMessage) == 8,
+            "physics world caps catch-up work at its configured substep limit");
+
+        for (int Step = 0; Step < 180; ++Step)
+        {
+            (void)World.Step(1.0 / 60.0, ErrorMessage);
+        }
+        Artnae::Physics::RigidBodyTransform Transform;
+        Check(World.GetTransform(BodyId, Transform, ErrorMessage), "physics world returns body transform");
+        Check(std::isfinite(Transform.Position.Y) && Transform.Position.Y > 0.3F && Transform.Position.Y < 0.8F,
+            "fixed-step rigid body settles on the floor");
+        Check(!World.Step(std::numeric_limits<double>::quiet_NaN(), ErrorMessage) && !ErrorMessage.empty(),
+            "physics world rejects non-finite frame duration");
+        Check(World.DestroyRigidBody(BodyId) && !World.DestroyRigidBody(BodyId),
+            "physics world destroys known bodies exactly once");
+        World.Shutdown();
+        Check(!World.IsInitialized(), "physics world shuts down cleanly");
     }
 
     void TestApplicationRunner()
@@ -398,6 +447,7 @@ int main()
     TestFrameTimer();
     TestFixedStepScheduler();
     TestFixedStepValidation();
+    TestPhysicsWorld();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();
