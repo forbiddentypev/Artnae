@@ -11,6 +11,7 @@ namespace Artnae::Core
     struct ApplicationFrame
     {
         Time::Duration FrameDuration;
+        // The event span and input snapshot are valid for this update callback.
         std::span<const Platform::Event> Events;
         const Platform::InputState& Input;
     };

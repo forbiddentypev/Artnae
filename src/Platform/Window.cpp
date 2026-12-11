@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -109,6 +110,54 @@ namespace Artnae::Platform
             default: return MouseButton::Unknown;
             }
         }
+
+        GamepadAxis TranslateGamepadAxis(std::uint8_t Axis) noexcept
+        {
+            switch (Axis)
+            {
+            case SDL_GAMEPAD_AXIS_LEFTX: return GamepadAxis::LeftX;
+            case SDL_GAMEPAD_AXIS_LEFTY: return GamepadAxis::LeftY;
+            case SDL_GAMEPAD_AXIS_RIGHTX: return GamepadAxis::RightX;
+            case SDL_GAMEPAD_AXIS_RIGHTY: return GamepadAxis::RightY;
+            case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: return GamepadAxis::LeftTrigger;
+            case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: return GamepadAxis::RightTrigger;
+            default: return GamepadAxis::Count;
+            }
+        }
+
+        GamepadButton TranslateGamepadButton(std::uint8_t Button) noexcept
+        {
+            switch (Button)
+            {
+            case SDL_GAMEPAD_BUTTON_SOUTH: return GamepadButton::South;
+            case SDL_GAMEPAD_BUTTON_EAST: return GamepadButton::East;
+            case SDL_GAMEPAD_BUTTON_WEST: return GamepadButton::West;
+            case SDL_GAMEPAD_BUTTON_NORTH: return GamepadButton::North;
+            case SDL_GAMEPAD_BUTTON_BACK: return GamepadButton::Back;
+            case SDL_GAMEPAD_BUTTON_GUIDE: return GamepadButton::Guide;
+            case SDL_GAMEPAD_BUTTON_START: return GamepadButton::Start;
+            case SDL_GAMEPAD_BUTTON_LEFT_STICK: return GamepadButton::LeftStick;
+            case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return GamepadButton::RightStick;
+            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return GamepadButton::LeftShoulder;
+            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return GamepadButton::RightShoulder;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: return GamepadButton::DPadUp;
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return GamepadButton::DPadDown;
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return GamepadButton::DPadLeft;
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return GamepadButton::DPadRight;
+            default: return GamepadButton::Count;
+            }
+        }
+
+        float NormalizeGamepadAxis(GamepadAxis Axis, Sint16 Value) noexcept
+        {
+            if (Axis == GamepadAxis::LeftTrigger || Axis == GamepadAxis::RightTrigger)
+            {
+                return static_cast<float>(std::max<Sint16>(0, Value)) / 32767.0F;
+            }
+            return Value < 0
+                ? static_cast<float>(Value) / 32768.0F
+                : static_cast<float>(Value) / 32767.0F;
+        }
     }
 
     struct Window::Implementation
@@ -132,6 +181,12 @@ namespace Artnae::Platform
             }
             if (NativeWindow != nullptr)
             {
+                for (auto& [Id, Gamepad] : Gamepads)
+                {
+                    (void)Id;
+                    SDL_CloseGamepad(Gamepad);
+                }
+                Gamepads.clear();
                 SDL_DestroyWindow(NativeWindow);
             }
         }
@@ -142,6 +197,7 @@ namespace Artnae::Platform
         bool Registered = false;
         InputState Input;
         std::shared_ptr<SdlRuntimeLease> Runtime;
+        std::unordered_map<SDL_JoystickID, SDL_Gamepad*> Gamepads;
         std::vector<SDL_Event> PendingEvents;
         std::vector<SDL_Event> IncomingEvents;
         std::vector<SDL_Event> FrameEvents;
@@ -213,6 +269,45 @@ namespace Artnae::Platform
             return false;
         }
         Impl->Registered = true;
+
+        const auto LoadGamepadState = [this](SDL_Gamepad* Gamepad)
+        {
+            const auto Id = SDL_GetGamepadID(Gamepad);
+            Impl->Input.ConnectGamepad(Id);
+            for (int AxisIndex = 0; AxisIndex < SDL_GAMEPAD_AXIS_COUNT; ++AxisIndex)
+            {
+                const auto Axis = TranslateGamepadAxis(static_cast<std::uint8_t>(AxisIndex));
+                Impl->Input.SetGamepadAxis(Id, Axis,
+                    NormalizeGamepadAxis(Axis, SDL_GetGamepadAxis(Gamepad,
+                        static_cast<SDL_GamepadAxis>(AxisIndex))));
+            }
+            for (int ButtonIndex = 0; ButtonIndex < SDL_GAMEPAD_BUTTON_COUNT; ++ButtonIndex)
+            {
+                const auto Button = TranslateGamepadButton(static_cast<std::uint8_t>(ButtonIndex));
+                if (Button != GamepadButton::Count)
+                {
+                    Impl->Input.SetGamepadButton(Id, Button, SDL_GetGamepadButton(Gamepad,
+                        static_cast<SDL_GamepadButton>(ButtonIndex)));
+                }
+            }
+        };
+
+        int GamepadCount = 0;
+        SDL_JoystickID* GamepadIds = SDL_GetGamepads(&GamepadCount);
+        if (GamepadIds != nullptr)
+        {
+            for (int Index = 0; Index < GamepadCount; ++Index)
+            {
+                SDL_Gamepad* Gamepad = SDL_OpenGamepad(GamepadIds[Index]);
+                if (Gamepad != nullptr)
+                {
+                    const auto Id = SDL_GetGamepadID(Gamepad);
+                    Impl->Gamepads.emplace(Id, Gamepad);
+                    LoadGamepadState(Gamepad);
+                }
+            }
+            SDL_free(GamepadIds);
+        }
         return true;
     }
 
@@ -261,6 +356,20 @@ namespace Artnae::Platform
                     continue;
                 }
 
+                if (NewEvent.type == SDL_EVENT_GAMEPAD_ADDED ||
+                    NewEvent.type == SDL_EVENT_GAMEPAD_REMOVED ||
+                    NewEvent.type == SDL_EVENT_GAMEPAD_AXIS_MOTION ||
+                    NewEvent.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+                    NewEvent.type == SDL_EVENT_GAMEPAD_BUTTON_UP)
+                {
+                    for (auto& [Id, RegisteredWindow] : Implementation::RegisteredWindows)
+                    {
+                        (void)Id;
+                        RegisteredWindow->PendingEvents.push_back(NewEvent);
+                    }
+                    continue;
+                }
+
                 SDL_WindowID EventWindowId = 0;
                 switch (NewEvent.type)
                 {
@@ -299,6 +408,28 @@ namespace Artnae::Platform
                 Impl->FrameEvents.end(), Impl->PendingEvents.begin(), Impl->PendingEvents.end());
             Impl->PendingEvents.clear();
         }
+
+        const auto LoadGamepadState = [this](SDL_Gamepad* Gamepad)
+        {
+            const auto Id = SDL_GetGamepadID(Gamepad);
+            Impl->Input.ConnectGamepad(Id);
+            for (int AxisIndex = 0; AxisIndex < SDL_GAMEPAD_AXIS_COUNT; ++AxisIndex)
+            {
+                const auto Axis = TranslateGamepadAxis(static_cast<std::uint8_t>(AxisIndex));
+                Impl->Input.SetGamepadAxis(Id, Axis,
+                    NormalizeGamepadAxis(Axis, SDL_GetGamepadAxis(Gamepad,
+                        static_cast<SDL_GamepadAxis>(AxisIndex))));
+            }
+            for (int ButtonIndex = 0; ButtonIndex < SDL_GAMEPAD_BUTTON_COUNT; ++ButtonIndex)
+            {
+                const auto Button = TranslateGamepadButton(static_cast<std::uint8_t>(ButtonIndex));
+                if (Button != GamepadButton::Count)
+                {
+                    Impl->Input.SetGamepadButton(Id, Button, SDL_GetGamepadButton(Gamepad,
+                        static_cast<SDL_GamepadButton>(ButtonIndex)));
+                }
+            }
+        };
 
         for (const auto& WindowEvent : Impl->FrameEvents)
         {
@@ -356,6 +487,60 @@ namespace Artnae::Platform
                 Events.Push({.Type = EventType::MouseWheel,
                     .X = WindowEvent.wheel.x, .Y = WindowEvent.wheel.y});
                 break;
+            case SDL_EVENT_GAMEPAD_ADDED:
+            {
+                const auto DeviceId = WindowEvent.gdevice.which;
+                if (!Impl->Gamepads.contains(DeviceId))
+                {
+                    SDL_Gamepad* Gamepad = SDL_OpenGamepad(DeviceId);
+                    if (Gamepad != nullptr)
+                    {
+                        const auto Id = SDL_GetGamepadID(Gamepad);
+                        Impl->Gamepads.emplace(Id, Gamepad);
+                        LoadGamepadState(Gamepad);
+                        Events.Push({.Type = EventType::GamepadConnected, .Gamepad = Id});
+                    }
+                }
+                break;
+            }
+            case SDL_EVENT_GAMEPAD_REMOVED:
+            {
+                const auto Id = WindowEvent.gdevice.which;
+                const auto Gamepad = Impl->Gamepads.find(Id);
+                if (Gamepad != Impl->Gamepads.end())
+                {
+                    SDL_CloseGamepad(Gamepad->second);
+                    Impl->Gamepads.erase(Gamepad);
+                    Impl->Input.DisconnectGamepad(Id);
+                    Events.Push({.Type = EventType::GamepadDisconnected, .Gamepad = Id});
+                }
+                break;
+            }
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            {
+                const auto Axis = TranslateGamepadAxis(WindowEvent.gaxis.axis);
+                if (Axis != GamepadAxis::Count && Impl->Gamepads.contains(WindowEvent.gaxis.which))
+                {
+                    const float Value = NormalizeGamepadAxis(Axis, WindowEvent.gaxis.value);
+                    Impl->Input.SetGamepadAxis(WindowEvent.gaxis.which, Axis, Value);
+                    Events.Push({.Type = EventType::GamepadAxisMoved,
+                        .Gamepad = WindowEvent.gaxis.which, .Axis = Axis, .AxisValue = Value});
+                }
+                break;
+            }
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            case SDL_EVENT_GAMEPAD_BUTTON_UP:
+            {
+                const auto Button = TranslateGamepadButton(WindowEvent.gbutton.button);
+                if (Button != GamepadButton::Count && Impl->Gamepads.contains(WindowEvent.gbutton.which))
+                {
+                    const bool IsDown = WindowEvent.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+                    Impl->Input.SetGamepadButton(WindowEvent.gbutton.which, Button, IsDown);
+                    Events.Push({.Type = IsDown ? EventType::GamepadButtonPressed : EventType::GamepadButtonReleased,
+                        .Gamepad = WindowEvent.gbutton.which, .PadButton = Button});
+                }
+                break;
+            }
             default:
                 break;
             }

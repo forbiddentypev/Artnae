@@ -6,7 +6,7 @@ Artnae is a framework, not a complete game engine. Vehicle handling, race rules,
 
 ## Project status
 
-**Early foundation (0.2.0).** The repository now builds a C++20 library with an SDL3 window backend, key and mouse input state, event delivery, an application lifecycle runner, frame timing, and a bounded fixed-step scheduler. Tests cover lifecycle, timing, window creation, catch-up limits, and invalid inputs. Rendering and the other planned framework modules are still in progress.
+**Early foundation (0.3.0).** The repository now builds a C++20 library with an SDL3 window backend, keyboard/mouse input, gamepad hotplug and state, event delivery, an application lifecycle runner, frame timing, and a bounded fixed-step scheduler. Tests cover lifecycle, timing, windows, synthetic input, catch-up limits, and invalid inputs. Rendering and the other planned framework modules are still in progress.
 
 ## Design direction
 
@@ -87,7 +87,7 @@ int main()
 }
 ```
 
-`ApplicationRunner` defaults to a 60 Hz frame cap. Set `ApplicationRunSettings::TargetFrameRate` to `0.0` if a renderer provides its own pacing.
+`ApplicationRunner` defaults to a 60 Hz frame cap. Set `ApplicationRunSettings::TargetFrameRate` to `0.0` if a renderer provides its own pacing. Keyboard and mouse state and the available gamepad axes/buttons are exposed through `ApplicationFrame::Input`; event and input views are valid only during the update callback.
 
 ## Intended repository layout
 

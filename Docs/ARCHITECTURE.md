@@ -4,7 +4,7 @@ Artnae is a standalone C++ framework repository. It provides reusable services a
 
 ## Current status
 
-This document describes the intended architecture and current implementation. Version 0.2.0 provides a CMake library target, SDL3-backed window and event/input layer, application lifecycle runner, frame timer, fixed-step scheduler, and self-contained tests. Rendering and the remaining modules are still planned.
+This document describes the intended architecture and current implementation. Version 0.3.0 provides a CMake library target, SDL3-backed window and event/input layer with keyboard, mouse, and gamepad hotplug/state, application lifecycle runner, frame timer, fixed-step scheduler, and self-contained tests. Rendering and the remaining modules are still planned.
 
 ## Repository layout
 
@@ -71,7 +71,7 @@ C++20 and CMake are the initial language and build direction. SDL3 is proposed f
 
 The first working milestone should configure and build with CMake, initialize Artnae, create and manage a window, run a controlled application loop, expose platform events and input, measure frame time, and shut down cleanly. This establishes the framework boundary without attempting to provide a complete game engine.
 
-The current implementation provides an SDL3-backed `Platform::Window`, translated key/mouse/window events, per-frame input state, the application lifecycle loop, frame pacing, frame timing, and fixed-step scheduling. Create, poll, resize, and close windows on the application's main thread. SDL3 is pinned at tag `release-3.4.22`, commit `4efb4a0d95e8187a77f2574d197e6843e483c5bf`; SDL uses the zlib license and its license file remains in `External/SDL3/LICENSE.txt`. Public entry points are under `include/Artnae/Core`, `include/Artnae/Platform`, and `include/Artnae/Time`.
+The current implementation provides an SDL3-backed `Platform::Window`, translated key/mouse/window/gamepad events, per-frame input state, the application lifecycle loop, frame pacing, frame timing, and fixed-step scheduling. Create, poll, resize, and close windows on the application's main thread. Event spans and gamepad state views are valid during the current frame and must not be retained across polls. SDL3 is pinned at tag `release-3.4.22`, commit `4efb4a0d95e8187a77f2574d197e6843e483c5bf`; SDL uses the zlib license and its license file remains in `External/SDL3/LICENSE.txt`. Public entry points are under `include/Artnae/Core`, `include/Artnae/Platform`, and `include/Artnae/Time`.
 
 ## Source of detailed rules
 

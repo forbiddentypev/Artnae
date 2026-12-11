@@ -218,6 +218,63 @@ namespace
                 Window.GetInputState().WasMouseButtonReleased(Artnae::Platform::MouseButton::Left),
             "focus loss clears held input and reports a release edge");
 
+        SDL_VirtualJoystickDesc VirtualDescription;
+        SDL_INIT_INTERFACE(&VirtualDescription);
+        VirtualDescription.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        VirtualDescription.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        VirtualDescription.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        VirtualDescription.axis_mask = (1U << SDL_GAMEPAD_AXIS_COUNT) - 1U;
+        VirtualDescription.button_mask = (1U << SDL_GAMEPAD_BUTTON_COUNT) - 1U;
+        VirtualDescription.name = "Artnae virtual gamepad";
+        const SDL_JoystickID VirtualGamepadId = SDL_AttachVirtualJoystick(&VirtualDescription);
+        Check(VirtualGamepadId != 0, "SDL attaches a virtual gamepad for deterministic input tests");
+        if (VirtualGamepadId != 0)
+        {
+            Check(Window.PollEvents(InputEvents), "window stays open while processing gamepad connection");
+            Check(Window.GetInputState().FindGamepad(VirtualGamepadId) != nullptr,
+                "gamepad connection creates framework input state");
+
+            SDL_Joystick* VirtualJoystick = SDL_GetJoystickFromID(VirtualGamepadId);
+            Check(VirtualJoystick != nullptr, "virtual gamepad joystick is opened by the platform layer");
+            if (VirtualJoystick != nullptr)
+            {
+                Check(SDL_SetJoystickVirtualAxis(VirtualJoystick, SDL_GAMEPAD_AXIS_LEFTX, 16384),
+                    "virtual gamepad accepts a steering axis value");
+                Check(SDL_SetJoystickVirtualButton(VirtualJoystick, SDL_GAMEPAD_BUTTON_SOUTH, true),
+                    "virtual gamepad accepts a button press");
+                Check(Window.PollEvents(InputEvents), "window stays open while processing gamepad input");
+                const auto* Gamepad = Window.GetInputState().FindGamepad(VirtualGamepadId);
+                Check(Gamepad != nullptr && Gamepad->GetAxis(Artnae::Platform::GamepadAxis::LeftX) > 0.4F &&
+                        Gamepad->GetAxis(Artnae::Platform::GamepadAxis::LeftX) < 0.6F,
+                    "gamepad stick values are normalized to the signed unit range");
+                Check(Gamepad != nullptr && Gamepad->IsButtonDown(Artnae::Platform::GamepadButton::South) &&
+                        Gamepad->WasButtonPressed(Artnae::Platform::GamepadButton::South),
+                    "gamepad button events update held state and press edges");
+
+                Check(SDL_SetJoystickVirtualAxis(VirtualJoystick, SDL_GAMEPAD_AXIS_LEFTX, 0),
+                    "virtual gamepad accepts a centered steering axis");
+                Check(SDL_SetJoystickVirtualButton(VirtualJoystick, SDL_GAMEPAD_BUTTON_SOUTH, false),
+                    "virtual gamepad accepts a button release");
+                Check(Window.PollEvents(InputEvents), "window stays open while processing gamepad release");
+                Gamepad = Window.GetInputState().FindGamepad(VirtualGamepadId);
+                Check(Gamepad != nullptr && !Gamepad->IsButtonDown(Artnae::Platform::GamepadButton::South) &&
+                        Gamepad->WasButtonReleased(Artnae::Platform::GamepadButton::South),
+                    "gamepad button release updates state and release edges");
+            }
+
+            Check(SDL_DetachVirtualJoystick(VirtualGamepadId), "virtual gamepad detaches cleanly");
+            Check(Window.PollEvents(InputEvents), "window stays open after gamepad disconnection");
+            Check(Window.GetInputState().FindGamepad(VirtualGamepadId) == nullptr,
+                "gamepad disconnection removes stale input state");
+            bool SawDisconnectEvent = false;
+            for (const auto& Event : InputEvents.GetEvents())
+            {
+                SawDisconnectEvent |= Event.Type == Artnae::Platform::EventType::GamepadDisconnected &&
+                    Event.Gamepad == VirtualGamepadId;
+            }
+            Check(SawDisconnectEvent, "gamepad removal is available to application event handlers");
+        }
+
         auto MovedWindow = std::move(Window);
         Check(MovedWindow.IsOpen() && !Window.IsOpen(), "window transfers native ownership when moved");
         Window = std::move(MovedWindow);
