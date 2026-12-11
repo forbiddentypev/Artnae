@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.3.0 LANGUAGES C CXX)
+project(Artnae VERSION 0.4.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(ARTNAE_BUILD_TESTS_DEFAULT ON)
@@ -8,6 +8,11 @@ else()
     set(ARTNAE_BUILD_TESTS_DEFAULT OFF)
 endif()
 option(ARTNAE_BUILD_TESTS "Build Artnae's self-contained tests" ${ARTNAE_BUILD_TESTS_DEFAULT})
+
+set(GLM_BUILD_LIBRARY OFF CACHE BOOL "Build GLM's optional compiled library")
+set(GLM_BUILD_TESTS OFF CACHE BOOL "Build GLM's own tests")
+set(GLM_BUILD_INSTALL OFF CACHE BOOL "Install GLM separately from Artnae")
+add_subdirectory(External/GLM EXCLUDE_FROM_ALL)
 
 set(SDL_SHARED OFF CACHE BOOL "Build SDL3 as a shared library")
 set(SDL_STATIC ON CACHE BOOL "Build SDL3 as a static library")
@@ -28,9 +33,11 @@ add_subdirectory(External/SDL3 EXCLUDE_FROM_ALL)
 
 add_library(Artnae STATIC
     src/Core/ApplicationRunner.cpp
+    src/Math/Math.cpp
     src/Platform/EventQueue.cpp
     src/Platform/InputState.cpp
     src/Platform/Window.cpp
+    src/Renderer/OpenGLRenderer.cpp
     src/Time/FixedStepScheduler.cpp
     src/Time/FrameTimer.cpp
 )
@@ -42,7 +49,8 @@ target_include_directories(Artnae
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(Artnae PRIVATE SDL3::SDL3)
+target_link_libraries(Artnae PRIVATE SDL3::SDL3 glm::glm-header-only)
+target_include_directories(Artnae SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/External/GLM)
 
 if(MSVC)
     target_compile_options(Artnae PRIVATE /W4 /permissive-)
@@ -61,4 +69,15 @@ if(ARTNAE_BUILD_TESTS)
     endif()
     add_test(NAME ArtnaeTests COMMAND ArtnaeTests)
     set_tests_properties(ArtnaeTests PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+
+    add_executable(ArtnaeRendererTests Tests/RendererTests.cpp)
+    target_link_libraries(ArtnaeRendererTests PRIVATE Artnae::Artnae)
+    if(MSVC)
+        target_compile_options(ArtnaeRendererTests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(ArtnaeRendererTests PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+    endif()
+    add_test(NAME ArtnaeRendererTests COMMAND ArtnaeRendererTests)
+    set_tests_properties(ArtnaeRendererTests PROPERTIES
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;LIBGL_ALWAYS_SOFTWARE=1")
 endif()

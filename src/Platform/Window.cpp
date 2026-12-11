@@ -1,4 +1,5 @@
 #include <Artnae/Platform/Window.hpp>
+#include <Artnae/Renderer/OpenGLRenderer.hpp>
 
 #include <SDL3/SDL.h>
 
@@ -195,6 +196,7 @@ namespace Artnae::Platform
         SDL_WindowID Id = 0;
         bool Open = false;
         bool Registered = false;
+        bool GraphicsSurface = false;
         InputState Input;
         std::shared_ptr<SdlRuntimeLease> Runtime;
         std::unordered_map<SDL_JoystickID, SDL_Gamepad*> Gamepads;
@@ -208,8 +210,28 @@ namespace Artnae::Platform
 
     Window::Window() noexcept = default;
     Window::~Window() { Close(); }
-    Window::Window(Window&& Other) noexcept = default;
-    Window& Window::operator=(Window&& Other) noexcept = default;
+    Window::Window(Window&& Other) noexcept
+    {
+        if (Other.AttachedRenderer != nullptr)
+        {
+            Other.AttachedRenderer->Shutdown();
+        }
+        Impl = std::move(Other.Impl);
+    }
+
+    Window& Window::operator=(Window&& Other) noexcept
+    {
+        if (this != &Other)
+        {
+            Close();
+            if (Other.AttachedRenderer != nullptr)
+            {
+                Other.AttachedRenderer->Shutdown();
+            }
+            Impl = std::move(Other.Impl);
+        }
+        return *this;
+    }
 
     bool Window::Create(const WindowDescription& Description, std::string& ErrorMessage)
     {
@@ -241,6 +263,10 @@ namespace Artnae::Platform
         {
             Flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
         }
+        if (Description.GraphicsSurface)
+        {
+            Flags |= SDL_WINDOW_OPENGL;
+        }
 
         NewImplementation->NativeWindow = SDL_CreateWindow(
             Description.Title.c_str(), Description.Width, Description.Height, Flags);
@@ -256,6 +282,7 @@ namespace Artnae::Platform
             return false;
         }
         NewImplementation->Open = true;
+        NewImplementation->GraphicsSurface = Description.GraphicsSurface;
         Impl = std::move(NewImplementation);
         bool Inserted = false;
         {
@@ -313,6 +340,10 @@ namespace Artnae::Platform
 
     void Window::Close() noexcept
     {
+        if (AttachedRenderer != nullptr)
+        {
+            AttachedRenderer->Shutdown();
+        }
         Impl.reset();
     }
 
@@ -324,6 +355,16 @@ namespace Artnae::Platform
     std::uint32_t Window::GetId() const noexcept
     {
         return Impl ? Impl->Id : 0;
+    }
+
+    void* Window::GetNativeHandle() const noexcept
+    {
+        return Impl ? Impl->NativeWindow : nullptr;
+    }
+
+    bool Window::HasGraphicsSurface() const noexcept
+    {
+        return Impl && Impl->GraphicsSurface;
     }
 
     bool Window::PollEvents(EventQueue& Events)

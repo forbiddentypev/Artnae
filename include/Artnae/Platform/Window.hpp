@@ -8,6 +8,11 @@
 #include <Artnae/Platform/InputState.hpp>
 #include <Artnae/Platform/WindowDescription.hpp>
 
+namespace Artnae::Renderer
+{
+    class OpenGLRenderer;
+}
+
 namespace Artnae::Platform
 {
     class Window
@@ -32,7 +37,11 @@ namespace Artnae::Platform
         [[nodiscard]] bool SetTitle(const std::string& Title, std::string& ErrorMessage);
 
     private:
+        friend class Renderer::OpenGLRenderer;
         struct Implementation;
+        [[nodiscard]] void* GetNativeHandle() const noexcept;
+        [[nodiscard]] bool HasGraphicsSurface() const noexcept;
         std::unique_ptr<Implementation> Impl;
+        Renderer::OpenGLRenderer* AttachedRenderer = nullptr;
     };
 }

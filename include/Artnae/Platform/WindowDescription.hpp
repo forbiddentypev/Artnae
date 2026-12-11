@@ -17,5 +17,6 @@ namespace Artnae::Platform
         int Height = 720;
         bool Resizable = true;
         bool HighPixelDensity = true;
+        bool GraphicsSurface = false;
     };
 }

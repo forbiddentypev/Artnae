@@ -1,5 +1,6 @@
 #include <Artnae/Core/Application.hpp>
 #include <Artnae/Core/ApplicationRunner.hpp>
+#include <Artnae/Math/Functions.hpp>
 #include <Artnae/Platform/Window.hpp>
 #include <Artnae/Time/FixedStepScheduler.hpp>
 #include <Artnae/Time/FrameTimer.hpp>
@@ -372,6 +373,28 @@ namespace
 
 int main()
 {
+    using namespace Artnae::Math;
+    const Vector3 Position = TransformPoint(
+        CreateTransform({1.0F, 2.0F, 3.0F}, Quaternion{}, {2.0F, 2.0F, 2.0F}), {1.0F, 0.0F, 0.0F});
+    Check(std::abs(Position.X - 3.0F) < 0.0001F && std::abs(Position.Y - 2.0F) < 0.0001F &&
+        std::abs(Position.Z - 3.0F) < 0.0001F, "TRS transforms points with scale and translation");
+    const Vector3 CrossResult = Cross({1.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F});
+    Check(CrossResult.Z == 1.0F, "cross product follows right-handed convention");
+    Check(Length(Normalize(Vector3{3.0F, 0.0F, 4.0F})) > 0.999F, "vector normalization returns unit length");
+    Check(Length(Normalize(Vector3{})) == 0.0F, "zero vector normalization is stable");
+    const Vector3 ViewOrigin = TransformPoint(CreateLookAt({0.0F, 0.0F, 3.0F}, {}, {0.0F, 1.0F, 0.0F}), {});
+    Check(std::abs(ViewOrigin.Z + 3.0F) < 0.0001F, "right-handed look-at places eye at view origin");
+    bool InvalidProjectionRejected = false;
+    try
+    {
+        (void)CreatePerspective(1.0F, 0.0F, 0.1F, 100.0F);
+    }
+    catch (const std::invalid_argument&)
+    {
+        InvalidProjectionRejected = true;
+    }
+    Check(InvalidProjectionRejected, "invalid perspective parameters are rejected");
+
     TestFrameTimer();
     TestFixedStepScheduler();
     TestFixedStepValidation();
