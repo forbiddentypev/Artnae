@@ -6,18 +6,18 @@ Artnae is a framework, not a complete game engine. Vehicle handling, race rules,
 
 ## Project status
 
-**Early foundation (0.1.0).** The repository now builds a C++20 library with an application lifecycle runner, a platform-window interface, frame timing, and a fixed-step scheduler. A small self-contained test suite covers lifecycle, timing, catch-up limits, and invalid inputs. A native window backend, input/event model, renderer, and other framework modules have not been implemented yet.
+**Early foundation (0.2.0).** The repository now builds a C++20 library with an SDL3 window backend, key and mouse input state, event delivery, an application lifecycle runner, frame timing, and a bounded fixed-step scheduler. Tests cover lifecycle, timing, window creation, catch-up limits, and invalid inputs. Rendering and the other planned framework modules are still in progress.
 
 ## Design direction
 
 - C++20 and CMake
-- SDL3 for initial platform and input integration
+- SDL3 3.4.22 for the initial platform and input integration
 - OpenGL for the initial renderer backend
 - GLM, Bullet Physics, OpenAL Soft, Assimp, and stb_image as proposed specialized dependencies
 - Artnae-owned public interfaces that isolate third-party APIs
 - Explicit module boundaries, predictable ownership, and offline-capable applications
 
-These are initial proposals, not implemented or pinned dependency versions. Dependency versions, licenses, and acquisition details must be established before integration. The current foundation has no third-party dependency.
+SDL3 is pinned as a submodule at the `release-3.4.22` tag (commit `4efb4a0d95e8187a77f2574d197e6843e483c5bf`) and retains its upstream zlib license. Other listed dependencies remain proposals; versions and licenses will be documented before they are integrated.
 
 ## Documentation
 
@@ -27,7 +27,7 @@ Detailed project planning notes are maintained locally and are not part of the r
 
 ## Build and test
 
-Requirements: CMake 3.25 or newer and a C++20 compiler.
+Requirements: CMake 3.25 or newer, C and C++20 compilers, and the platform development packages required by SDL3. Clone with `--recurse-submodules` to retrieve SDL3.
 
 ```sh
 cmake -S . -B /tmp/Artnae-build
@@ -37,7 +37,57 @@ ctest --test-dir /tmp/Artnae-build --output-on-failure
 
 ## Integration
 
-To use Artnae from another CMake project, add this repository with `add_subdirectory` and link your target to `Artnae::Artnae`. Platform backends are not available yet; consumers currently provide an implementation of `Artnae::Platform::Window`.
+To use Artnae from another CMake project, add this repository with `add_subdirectory` and link your target to `Artnae::Artnae`. Create an `Artnae::Platform::Window`, then pass it and an `Artnae::Core::Application` implementation to `Artnae::Core::ApplicationRunner`.
+
+```cpp
+#include <Artnae/Core/Application.hpp>
+#include <Artnae/Core/ApplicationRunner.hpp>
+#include <Artnae/Platform/Window.hpp>
+
+#include <iostream>
+#include <string>
+
+class DemoApplication final : public Artnae::Core::Application
+{
+public:
+    explicit DemoApplication(Artnae::Platform::Window& MainWindow)
+        : MainWindow(MainWindow)
+    {
+    }
+
+    bool OnInitialize() override { return true; }
+
+    void OnUpdate(const Artnae::Core::ApplicationFrame& Frame) override
+    {
+        if (Frame.Input.WasKeyPressed(Artnae::Platform::KeyCode::Escape))
+        {
+            MainWindow.Close();
+        }
+    }
+
+    void OnShutdown() noexcept override {}
+
+private:
+    Artnae::Platform::Window& MainWindow;
+};
+
+int main()
+{
+    Artnae::Platform::Window MainWindow;
+    std::string ErrorMessage;
+    if (!MainWindow.Create({}, ErrorMessage))
+    {
+        std::cerr << ErrorMessage << '\n';
+        return 1;
+    }
+
+    DemoApplication App(MainWindow);
+    const auto Result = Artnae::Core::ApplicationRunner{}.Run(App, MainWindow);
+    return Result.Status == Artnae::Core::ApplicationRunStatus::Completed ? 0 : 1;
+}
+```
+
+`ApplicationRunner` defaults to a 60 Hz frame cap. Set `ApplicationRunSettings::TargetFrameRate` to `0.0` if a renderer provides its own pacing.
 
 ## Intended repository layout
 

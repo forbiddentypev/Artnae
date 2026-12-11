@@ -17,7 +17,15 @@ namespace Artnae::Core
     enum class ApplicationRunStatus
     {
         Completed,
-        InitializationFailed
+        WindowUnavailable,
+        InitializationFailed,
+        InvalidSettings
+    };
+
+    struct ApplicationRunSettings
+    {
+        // Set to zero when the application presents with its own frame pacing.
+        double TargetFrameRate = 60.0;
     };
 
     struct ApplicationRunResult
@@ -29,6 +37,9 @@ namespace Artnae::Core
     class ApplicationRunner
     {
     public:
-        [[nodiscard]] ApplicationRunResult Run(Application& Application, Platform::Window& Window) const;
+        [[nodiscard]] ApplicationRunResult Run(
+            Application& Application,
+            Platform::Window& Window,
+            const ApplicationRunSettings& Settings = {}) const;
     };
 }

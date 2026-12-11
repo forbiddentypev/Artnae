@@ -4,12 +4,16 @@
 #include <Artnae/Time/FixedStepScheduler.hpp>
 #include <Artnae/Time/FrameTimer.hpp>
 
+#include <SDL3/SDL.h>
+
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -24,24 +28,6 @@ namespace
         }
     }
 
-    class TestWindow final : public Artnae::Platform::Window
-    {
-    public:
-        explicit TestWindow(std::size_t FramesToRun)
-            : FramesToRun(FramesToRun)
-        {
-        }
-
-        bool PollEvents() override
-        {
-            return PollCount++ < FramesToRun;
-        }
-
-    private:
-        std::size_t FramesToRun;
-        std::size_t PollCount = 0;
-    };
-
     class TestApplication final : public Artnae::Core::Application
     {
     public:
@@ -51,11 +37,19 @@ namespace
             return InitializeResult;
         }
 
-        void OnUpdate(Artnae::Time::Duration FrameDuration) override
+        void OnUpdate(const Artnae::Core::ApplicationFrame& Frame) override
         {
-            Check(std::isfinite(FrameDuration.Seconds) && FrameDuration.Seconds >= 0.0,
+            Check(std::isfinite(Frame.FrameDuration.Seconds) && Frame.FrameDuration.Seconds >= 0.0,
                 "application receives a finite, non-negative frame duration");
             ++UpdateCount;
+            if (ThrowOnUpdate)
+            {
+                throw std::runtime_error("test update failure");
+            }
+            if (WindowToClose != nullptr && static_cast<std::size_t>(UpdateCount) >= FramesToRun)
+            {
+                WindowToClose->Close();
+            }
         }
 
         void OnShutdown() noexcept override
@@ -67,6 +61,9 @@ namespace
         int InitializeCount = 0;
         int UpdateCount = 0;
         int ShutdownCount = 0;
+        Artnae::Platform::Window* WindowToClose = nullptr;
+        std::size_t FramesToRun = 0;
+        bool ThrowOnUpdate = false;
     };
 
     void TestFrameTimer()
@@ -138,8 +135,114 @@ namespace
 
     void TestApplicationRunner()
     {
+        Artnae::Platform::Window Window;
+        std::string ErrorMessage;
+        Artnae::Platform::WindowDescription Description;
+        Description.Width = 320;
+        Description.Height = 240;
+        Check(Window.Create(Description, ErrorMessage), "platform backend creates a resizable window");
+        Check(Window.IsOpen(), "created window reports open");
+        Check(Window.GetId() != 0, "created window has a nonzero framework window identifier");
+        const auto InitialSize = Window.GetSize();
+        Check(InitialSize.Width == 320 && InitialSize.Height == 240,
+            "window reports its logical dimensions");
+        Check(Window.SetTitle("Artnae test window", ErrorMessage), "window title can be changed");
+        Check(Window.SetSize(640, 480, ErrorMessage), "window can be resized");
+        const auto Resized = Window.GetSize();
+        Check(Resized.Width == 640 && Resized.Height == 480,
+            "window reports the updated dimensions");
+        Check(!Window.SetSize(0, 100, ErrorMessage) && !ErrorMessage.empty(),
+            "window rejects invalid resize requests with an error message");
+
+        SDL_Event KeyDown{};
+        KeyDown.type = SDL_EVENT_KEY_DOWN;
+        KeyDown.key.windowID = Window.GetId();
+        KeyDown.key.scancode = SDL_SCANCODE_W;
+        KeyDown.key.down = true;
+        Check(SDL_PushEvent(&KeyDown), "SDL accepts a synthetic key press for input testing");
+        Artnae::Platform::EventQueue InputEvents;
+        Check(Window.PollEvents(InputEvents), "window stays open while processing input");
+        Check(Window.GetInputState().IsKeyDown(Artnae::Platform::KeyCode::W) &&
+                Window.GetInputState().WasKeyPressed(Artnae::Platform::KeyCode::W),
+            "key press updates both held and per-frame input state");
+        bool SawKeyEvent = false;
+        for (const auto& Event : InputEvents.GetEvents())
+        {
+            SawKeyEvent |= Event.Type == Artnae::Platform::EventType::KeyPressed &&
+                Event.Key == Artnae::Platform::KeyCode::W;
+        }
+        Check(SawKeyEvent, "window translates key press into an Artnae event");
+
+        SDL_Event KeyUp{};
+        KeyUp.type = SDL_EVENT_KEY_UP;
+        KeyUp.key.windowID = Window.GetId();
+        KeyUp.key.scancode = SDL_SCANCODE_W;
+        Check(SDL_PushEvent(&KeyUp), "SDL accepts a synthetic key release for input testing");
+        Check(Window.PollEvents(InputEvents), "window stays open while processing key release");
+        Check(!Window.GetInputState().IsKeyDown(Artnae::Platform::KeyCode::W) &&
+                Window.GetInputState().WasKeyReleased(Artnae::Platform::KeyCode::W),
+            "key release clears held state and sets the release edge");
+
+        SDL_Event MouseMove{};
+        MouseMove.type = SDL_EVENT_MOUSE_MOTION;
+        MouseMove.motion.windowID = Window.GetId();
+        MouseMove.motion.x = 50.0F;
+        MouseMove.motion.y = 75.0F;
+        MouseMove.motion.xrel = 4.0F;
+        MouseMove.motion.yrel = -2.0F;
+        Check(SDL_PushEvent(&MouseMove), "SDL accepts a synthetic mouse motion for input testing");
+        Check(Window.PollEvents(InputEvents), "window stays open while processing mouse motion");
+        Check(Window.GetInputState().GetMouseX() == 50.0F &&
+                Window.GetInputState().GetMouseY() == 75.0F &&
+                Window.GetInputState().GetMouseDeltaX() == 4.0F &&
+                Window.GetInputState().GetMouseDeltaY() == -2.0F,
+            "mouse position and per-frame motion are translated");
+
+        SDL_Event MouseDown{};
+        MouseDown.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        MouseDown.button.windowID = Window.GetId();
+        MouseDown.button.button = SDL_BUTTON_LEFT;
+        MouseDown.button.down = true;
+        Check(SDL_PushEvent(&MouseDown), "SDL accepts a synthetic mouse button press");
+        Check(Window.PollEvents(InputEvents), "window stays open while processing a mouse button press");
+        Check(Window.GetInputState().IsMouseButtonDown(Artnae::Platform::MouseButton::Left) &&
+                Window.GetInputState().WasMouseButtonPressed(Artnae::Platform::MouseButton::Left),
+            "mouse button press updates held and per-frame state");
+
+        SDL_Event FocusLost{};
+        FocusLost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+        FocusLost.window.windowID = Window.GetId();
+        Check(SDL_PushEvent(&FocusLost), "SDL accepts a synthetic focus-loss event");
+        Check(Window.PollEvents(InputEvents), "focus loss does not close the window");
+        Check(!Window.GetInputState().IsMouseButtonDown(Artnae::Platform::MouseButton::Left) &&
+                Window.GetInputState().WasMouseButtonReleased(Artnae::Platform::MouseButton::Left),
+            "focus loss clears held input and reports a release edge");
+
+        auto MovedWindow = std::move(Window);
+        Check(MovedWindow.IsOpen() && !Window.IsOpen(), "window transfers native ownership when moved");
+        Window = std::move(MovedWindow);
+        Check(Window.IsOpen() && !MovedWindow.IsOpen(), "window accepts moved native ownership");
+
         TestApplication Application;
-        TestWindow Window(3);
+        Application.WindowToClose = &Window;
+        Application.FramesToRun = 3;
+
+        TestApplication InvalidSettingsApplication;
+        Artnae::Core::ApplicationRunSettings InvalidSettings;
+        InvalidSettings.TargetFrameRate = std::numeric_limits<double>::quiet_NaN();
+        const auto InvalidSettingsResult =
+            Artnae::Core::ApplicationRunner{}.Run(InvalidSettingsApplication, Window, InvalidSettings);
+        Check(InvalidSettingsResult.Status == Artnae::Core::ApplicationRunStatus::InvalidSettings,
+            "runner rejects non-finite frame pacing settings");
+        Check(InvalidSettingsApplication.InitializeCount == 0,
+            "invalid loop settings are rejected before application initialization");
+
+        InvalidSettings.TargetFrameRate = std::numeric_limits<double>::min();
+        const auto UnrepresentablePeriodResult =
+            Artnae::Core::ApplicationRunner{}.Run(InvalidSettingsApplication, Window, InvalidSettings);
+        Check(UnrepresentablePeriodResult.Status == Artnae::Core::ApplicationRunStatus::InvalidSettings,
+            "runner rejects a frame rate whose period overflows the system clock");
+
         const auto Result = Artnae::Core::ApplicationRunner{}.Run(Application, Window);
         Check(Result.Status == Artnae::Core::ApplicationRunStatus::Completed,
             "runner reports normal window closure");
@@ -148,14 +251,65 @@ namespace
         Check(Application.InitializeCount == 1 && Application.ShutdownCount == 1,
             "runner pairs successful initialization with shutdown");
 
+        Check(Window.Create(Description, ErrorMessage), "window can be recreated after close");
         TestApplication FailedApplication;
         FailedApplication.InitializeResult = false;
-        TestWindow UnusedWindow(1);
-        const auto FailedResult = Artnae::Core::ApplicationRunner{}.Run(FailedApplication, UnusedWindow);
+        const auto FailedResult = Artnae::Core::ApplicationRunner{}.Run(FailedApplication, Window);
         Check(FailedResult.Status == Artnae::Core::ApplicationRunStatus::InitializationFailed,
             "runner reports initialization failure");
         Check(FailedApplication.UpdateCount == 0 && FailedApplication.ShutdownCount == 0,
             "runner does not update or shut down an application that failed to initialize");
+        Window.Close();
+
+        TestApplication ClosedWindowApplication;
+        const auto ClosedWindowResult = Artnae::Core::ApplicationRunner{}.Run(ClosedWindowApplication, Window);
+        Check(ClosedWindowResult.Status == Artnae::Core::ApplicationRunStatus::WindowUnavailable,
+            "runner rejects a closed window before application initialization");
+        Check(ClosedWindowApplication.InitializeCount == 0,
+            "runner does not initialize an application without an open window");
+
+        Check(Window.Create({}, ErrorMessage), "window opens for runner exception-safety test");
+        TestApplication ThrowingApplication;
+        ThrowingApplication.ThrowOnUpdate = true;
+        try
+        {
+            (void)Artnae::Core::ApplicationRunner{}.Run(ThrowingApplication, Window);
+            Check(false, "application update exception propagates out of the runner");
+        }
+        catch (const std::runtime_error&)
+        {
+            Check(ThrowingApplication.ShutdownCount == 1,
+                "runner calls application shutdown when update throws");
+        }
+        Window.Close();
+    }
+
+    void TestInvalidWindowDescription()
+    {
+        Artnae::Platform::Window Window;
+        Artnae::Platform::WindowDescription Description;
+        Description.Width = 0;
+        std::string ErrorMessage;
+        Check(!Window.Create(Description, ErrorMessage), "window rejects non-positive dimensions");
+        Check(!ErrorMessage.empty(), "window creation failure explains the invalid description");
+        Check(!Window.IsOpen(), "window remains closed after invalid creation request");
+    }
+
+    void TestMultipleWindowLifetimes()
+    {
+        Artnae::Platform::Window FirstWindow;
+        Artnae::Platform::Window SecondWindow;
+        Artnae::Platform::WindowDescription Description;
+        std::string ErrorMessage;
+        Check(FirstWindow.Create(Description, ErrorMessage), "first SDL window opens");
+        Check(SecondWindow.Create(Description, ErrorMessage), "second SDL window shares the SDL runtime");
+
+        Artnae::Platform::EventQueue Events;
+        Check(FirstWindow.PollEvents(Events), "first SDL window remains open after event polling");
+        Check(SecondWindow.PollEvents(Events), "second SDL window remains open after event polling");
+        FirstWindow.Close();
+        Check(SecondWindow.PollEvents(Events), "closing one window keeps the other window operational");
+        SecondWindow.Close();
     }
 }
 
@@ -164,6 +318,8 @@ int main()
     TestFrameTimer();
     TestFixedStepScheduler();
     TestFixedStepValidation();
+    TestInvalidWindowDescription();
+    TestMultipleWindowLifetimes();
     TestApplicationRunner();
 
     if (Failures != 0)

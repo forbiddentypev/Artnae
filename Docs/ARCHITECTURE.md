@@ -4,7 +4,7 @@ Artnae is a standalone C++ framework repository. It provides reusable services a
 
 ## Current status
 
-This document describes the intended architecture and current implementation. Version 0.1.0 provides a CMake library target, application lifecycle runner, platform window interface, frame timer, fixed-step scheduler, and self-contained tests. A concrete window backend, input/event model, renderer, and remaining modules are still planned. The current foundation has no third-party dependencies.
+This document describes the intended architecture and current implementation. Version 0.2.0 provides a CMake library target, SDL3-backed window and event/input layer, application lifecycle runner, frame timer, fixed-step scheduler, and self-contained tests. Rendering and the remaining modules are still planned.
 
 ## Repository layout
 
@@ -71,7 +71,7 @@ C++20 and CMake are the initial language and build direction. SDL3 is proposed f
 
 The first working milestone should configure and build with CMake, initialize Artnae, create and manage a window, run a controlled application loop, expose platform events and input, measure frame time, and shut down cleanly. This establishes the framework boundary without attempting to provide a complete game engine.
 
-The current foundation implements the lifecycle loop against the `Platform::Window` interface and provides frame and fixed-step timing. A concrete native window backend and event/input translation are not yet present, so the full milestone is not complete. The current public entry points are under `include/Artnae/Core`, `include/Artnae/Platform`, and `include/Artnae/Time`.
+The current implementation provides an SDL3-backed `Platform::Window`, translated key/mouse/window events, per-frame input state, the application lifecycle loop, frame pacing, frame timing, and fixed-step scheduling. Create, poll, resize, and close windows on the application's main thread. SDL3 is pinned at tag `release-3.4.22`, commit `4efb4a0d95e8187a77f2574d197e6843e483c5bf`; SDL uses the zlib license and its license file remains in `External/SDL3/LICENSE.txt`. Public entry points are under `include/Artnae/Core`, `include/Artnae/Platform`, and `include/Artnae/Time`.
 
 ## Source of detailed rules
 

@@ -1,11 +1,36 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.1.0 LANGUAGES CXX)
+project(Artnae VERSION 0.2.0 LANGUAGES C CXX)
 
-option(ARTNAE_BUILD_TESTS "Build Artnae's self-contained tests" ON)
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(ARTNAE_BUILD_TESTS_DEFAULT ON)
+else()
+    set(ARTNAE_BUILD_TESTS_DEFAULT OFF)
+endif()
+option(ARTNAE_BUILD_TESTS "Build Artnae's self-contained tests" ${ARTNAE_BUILD_TESTS_DEFAULT})
 
-add_library(Artnae
+set(SDL_SHARED OFF CACHE BOOL "Build SDL3 as a shared library")
+set(SDL_STATIC ON CACHE BOOL "Build SDL3 as a static library")
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "Build the SDL3 test support library")
+set(SDL_TESTS OFF CACHE BOOL "Build SDL3 tests")
+set(SDL_EXAMPLES OFF CACHE BOOL "Build SDL3 examples")
+set(SDL_INSTALL OFF CACHE BOOL "Install SDL3 separately from Artnae")
+set(SDL_X11_XCURSOR OFF CACHE BOOL "Build SDL3 without Xcursor integration")
+set(SDL_X11_XDBE OFF CACHE BOOL "Build SDL3 without Xdbe integration")
+set(SDL_X11_XINPUT OFF CACHE BOOL "Build SDL3 without XInput integration")
+set(SDL_X11_XFIXES OFF CACHE BOOL "Build SDL3 without XFixes integration")
+set(SDL_X11_XRANDR OFF CACHE BOOL "Build SDL3 without XRandR integration")
+set(SDL_X11_XSCRNSAVER OFF CACHE BOOL "Build SDL3 without XScreenSaver integration")
+set(SDL_X11_XSHAPE OFF CACHE BOOL "Build SDL3 without XShape integration")
+set(SDL_X11_XSYNC OFF CACHE BOOL "Build SDL3 without XSync integration")
+set(SDL_X11_XTEST OFF CACHE BOOL "Build SDL3 without XTest integration")
+add_subdirectory(External/SDL3 EXCLUDE_FROM_ALL)
+
+add_library(Artnae STATIC
     src/Core/ApplicationRunner.cpp
+    src/Platform/EventQueue.cpp
+    src/Platform/InputState.cpp
+    src/Platform/Window.cpp
     src/Time/FixedStepScheduler.cpp
     src/Time/FrameTimer.cpp
 )
@@ -17,6 +42,7 @@ target_include_directories(Artnae
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
 )
+target_link_libraries(Artnae PRIVATE SDL3::SDL3)
 
 if(MSVC)
     target_compile_options(Artnae PRIVATE /W4 /permissive-)
@@ -27,11 +53,12 @@ endif()
 if(ARTNAE_BUILD_TESTS)
     enable_testing()
     add_executable(ArtnaeTests Tests/ArtnaeTests.cpp)
-    target_link_libraries(ArtnaeTests PRIVATE Artnae::Artnae)
+    target_link_libraries(ArtnaeTests PRIVATE Artnae::Artnae SDL3::SDL3)
     if(MSVC)
         target_compile_options(ArtnaeTests PRIVATE /W4 /permissive-)
     else()
         target_compile_options(ArtnaeTests PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
     endif()
     add_test(NAME ArtnaeTests COMMAND ArtnaeTests)
+    set_tests_properties(ArtnaeTests PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
 endif()
