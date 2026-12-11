@@ -4,3 +4,6 @@
 [submodule "External/GLM"]
 	path = External/GLM
 	url = https://github.com/g-truc/glm.git
+[submodule "External/Bullet"]
+	path = External/Bullet
+	url = https://github.com/bulletphysics/bullet3.git
