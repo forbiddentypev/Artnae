@@ -1,0 +1,78 @@
+# Artnae Architecture
+
+Artnae is a standalone C++ framework repository. It provides reusable services and interfaces to separate applications; it is not a game project or a complete game engine.
+
+## Current status
+
+This document describes the intended architecture and current implementation. Version 0.1.0 provides a CMake library target, application lifecycle runner, platform window interface, frame timer, fixed-step scheduler, and self-contained tests. A concrete window backend, input/event model, renderer, and remaining modules are still planned. The current foundation has no third-party dependencies.
+
+## Repository layout
+
+The approved initial implementation structure is:
+
+```text
+Artnae/
+├── CMakeLists.txt
+├── include/Artnae/
+│   ├── Core/       ├── Platform/   ├── Renderer/   ├── Physics/
+│   ├── Math/       ├── Audio/      ├── Resources/  ├── Scene/
+│   ├── Script/     ├── Animation/  ├── UI/         ├── Editor/
+│   └── Time/
+├── src/
+│   ├── Core/       ├── Platform/   ├── Renderer/   ├── Physics/
+│   ├── Math/       ├── Audio/      ├── Resources/  ├── Scene/
+│   ├── Script/     ├── Animation/  ├── UI/         ├── Editor/
+│   └── Time/
+├── External/
+└── Tests/
+```
+
+This structure is authoritative. Do not add, rename, move, or remove directories without an explicit architectural decision. Keep consuming application code and game content outside this repository.
+
+## Public API boundary
+
+- `include/Artnae/` holds intentional, documented public interfaces; `src/` holds implementation details.
+- Public framework symbols use the `Artnae` namespace and project-owned names use PascalCase.
+- Keep SDL, OpenGL, Bullet, OpenAL, and other third-party APIs within their responsible implementation modules wherever practical.
+- Define ownership, lifetime, initialization, failure, and shutdown behaviour clearly.
+- Add abstractions only when they provide a useful boundary, testability, or replaceability.
+
+## Module responsibilities
+
+| Module | Responsibility |
+|---|---|
+| Core | Initialization, shutdown, application lifecycle, diagnostics, and configuration foundations |
+| Platform | Windowing, events, keyboard, mouse, controller, and platform integration |
+| Renderer | Rendering interfaces, resources, camera support, and backend integration |
+| Physics | World lifecycle, rigid bodies, collision, queries, and fixed-step integration |
+| Math | Shared framework math types and utilities with explicit coordinate and unit conventions |
+| Audio | Device lifecycle, sound playback, sources, listeners, and spatial audio |
+| Resources | Loading interfaces, handles, ownership, caching where justified, and diagnostics |
+| Scene | Scene lifecycle, object organization, transforms, and world update coordination |
+| Script | Framework-owned reflection metadata, explicit registration, safe lookup, and lifetime-aware instance access |
+| Animation | Reusable clip playback and evaluation, starting with transform animation where appropriate |
+| UI | General-purpose widgets, layout, and interaction foundations |
+| Editor | Optional generic inspection and tooling; never a required runtime dependency |
+| Time | Frame timing, fixed-step scheduling, elapsed time, and performance measurement |
+
+Vehicle behaviour, race rules, track logic, and game-specific content remain in consuming applications. Framework priorities should support driving games without assuming that every application is a car game.
+
+## Dependency direction
+
+Applications depend on Artnae's public API. Framework modules depend only on the interfaces and lower-level modules they need. External libraries sit behind responsible module boundaries. Avoid circular dependencies and broad global build settings.
+
+Math and Time are low-level foundations. Script owns reflection and must not depend on Editor. Editor may use UI and Script, while runtime modules must not depend on Editor. UI can integrate with Renderer and Platform through public interfaces. Animation may use Math, Time, Scene-facing interfaces, and resource abstractions without making Scene depend on Animation implementation details.
+
+## Initial technology proposals
+
+C++20 and CMake are the initial language and build direction. SDL3 is proposed for platform integration, OpenGL for the initial rendering backend, GLM for mathematics, Bullet Physics for physics integration, OpenAL Soft for audio, Assimp for model import, and stb_image for image decoding. These are proposals; versions, licenses, and reproducible acquisition must be recorded before dependencies are integrated. The framework should remain usable offline and should not require a remote service.
+
+## First implementation milestone
+
+The first working milestone should configure and build with CMake, initialize Artnae, create and manage a window, run a controlled application loop, expose platform events and input, measure frame time, and shut down cleanly. This establishes the framework boundary without attempting to provide a complete game engine.
+
+The current foundation implements the lifecycle loop against the `Platform::Window` interface and provides frame and fixed-step timing. A concrete native window backend and event/input translation are not yet present, so the full milestone is not complete. The current public entry points are under `include/Artnae/Core`, `include/Artnae/Platform`, and `include/Artnae/Time`.
+
+## Source of detailed rules
+
+The repository-facing architectural rules and module boundaries are maintained in this document. Detailed planning notes are maintained locally and are not part of the repository.
