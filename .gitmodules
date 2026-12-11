@@ -1,3 +1,6 @@
 [submodule "External/SDL3"]
 	path = External/SDL3
 	url = https://github.com/libsdl-org/SDL.git
+[submodule "External/GLM"]
+	path = External/GLM
+	url = https://github.com/g-truc/glm.git
