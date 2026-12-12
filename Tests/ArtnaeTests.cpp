@@ -3,6 +3,7 @@
 #include <Artnae/Math/Functions.hpp>
 #include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Platform/Window.hpp>
+#include <Artnae/Script/TypeRegistry.hpp>
 #include <Artnae/Time/FixedStepScheduler.hpp>
 #include <Artnae/Time/FrameTimer.hpp>
 
@@ -10,8 +11,10 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <any>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -19,6 +22,18 @@
 
 namespace
 {
+    struct ReflectedSettings
+    {
+        std::string Name = "default";
+        float Speed = 1.0F;
+        Artnae::Math::Vector3 Position{};
+    };
+
+    struct OtherReflectedType
+    {
+        float Value = 0.0F;
+    };
+
     int Failures = 0;
 
     void Check(bool Condition, std::string_view Message)
@@ -181,6 +196,53 @@ namespace
             "physics world destroys known bodies exactly once");
         World.Shutdown();
         Check(!World.IsInitialized(), "physics world shuts down cleanly");
+    }
+
+    void TestReflectionRegistry()
+    {
+        Artnae::Script::TypeRegistry Registry;
+        std::string ErrorMessage;
+        const auto Type = Registry.RegisterType<ReflectedSettings>("Artnae.Tests.ReflectedSettings", ErrorMessage);
+        Check(Type != 0 && ErrorMessage.empty(), "reflection registers an explicit stable type name");
+        Check(Registry.RegisterProperty(Type, "Name", &ReflectedSettings::Name, ErrorMessage),
+            "reflection registers a string property");
+        Check(Registry.RegisterProperty(Type, "Speed", &ReflectedSettings::Speed, ErrorMessage),
+            "reflection registers a numeric property");
+        Check(Registry.RegisterProperty(Type, "Position", &ReflectedSettings::Position, ErrorMessage),
+            "reflection registers a framework math property");
+        Check(!Registry.RegisterProperty(Type, "Speed", &ReflectedSettings::Speed, ErrorMessage),
+            "reflection rejects duplicate property names");
+
+        auto Settings = std::make_shared<ReflectedSettings>();
+        std::weak_ptr<ReflectedSettings> WeakSettings = Settings;
+        auto Handle = Registry.CreateHandle(Settings, Type, ErrorMessage);
+        Check(Handle.IsValid() && Handle.GetTypeId() == Type, "object handle records a registered reflected type");
+        Settings.reset();
+        Check(!WeakSettings.expired(), "reflected object handle keeps its instance alive");
+
+        std::any Value;
+        Check(Registry.ReadProperty(Handle, "Speed", Value, ErrorMessage) &&
+                std::any_cast<float>(&Value) != nullptr && std::any_cast<float>(Value) == 1.0F,
+            "reflection safely reads a typed property");
+        Check(Registry.WriteProperty(Handle, "Speed", std::any(42.0F), ErrorMessage),
+            "reflection safely writes a matching property value");
+        Check(!Registry.WriteProperty(Handle, "Speed", std::any(42.0), ErrorMessage) && !ErrorMessage.empty(),
+            "reflection rejects a mismatched property value type");
+        Check(Registry.ReadProperty(Handle, "Position", Value, ErrorMessage) &&
+                std::any_cast<Artnae::Math::Vector3>(&Value) != nullptr,
+            "reflection reads Artnae-owned structured values");
+
+        Artnae::Script::TypeDescriptor Descriptor;
+        Check(Registry.FindType(Type, Descriptor) && Descriptor.Name == "Artnae.Tests.ReflectedSettings" &&
+                Descriptor.Properties.size() == 3,
+            "reflection exposes stable type and property metadata");
+        Check(Registry.GetTypes().size() == 1, "reflection enumerates registered types deterministically");
+
+        auto Other = std::make_shared<OtherReflectedType>();
+        Check(!Registry.CreateHandle(Other, Type, ErrorMessage).IsValid() && !ErrorMessage.empty(),
+            "reflection rejects handles whose native type does not match metadata");
+        Handle = {};
+        Check(WeakSettings.expired(), "reflected instance lifetime ends when its final handle is released");
     }
 
     void TestApplicationRunner()
@@ -448,6 +510,7 @@ int main()
     TestFixedStepScheduler();
     TestFixedStepValidation();
     TestPhysicsWorld();
+    TestReflectionRegistry();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();

@@ -6,7 +6,7 @@ Artnae is a framework, not a complete game engine. Vehicle handling, race rules,
 
 ## Project status
 
-**Early foundation (0.5.0).** Artnae provides a C++20 library with SDL3 windowing and input, application lifecycle and timing, framework-owned math types, an OpenGL renderer for vertex-colored triangles, and a Bullet-backed rigid-body world with box and sphere shapes. Physics simulation uses a bounded fixed timestep. Resource loading, audio, scene organization, and other planned modules remain in progress.
+**Early foundation (0.6.0).** Artnae provides a C++20 library with SDL3 windowing and input, application lifecycle and timing, framework-owned math types, an OpenGL renderer for vertex-colored triangles, a Bullet rigid-body world, and a framework-owned reflection registry for registered types and properties. Reflection handles retain shared ownership of inspected objects. Resource loading, audio, scene organization, and other planned modules remain in progress.
 
 ## Design direction
 
@@ -25,6 +25,8 @@ SDL3 is pinned as a submodule at the `release-3.4.22` tag (commit `4efb4a0d95e81
 - [Architecture](Docs/ARCHITECTURE.md) — repository structure, module responsibilities, and dependency boundaries
 
 Math uses column-major matrices, column vectors, right-to-left transform composition, a right-handed view space, and OpenGL's negative-one-to-one clip depth. Renderer windows must be created with `WindowDescription::GraphicsSurface = true`; closing the window shuts down its attached renderer. Physics accepts Artnae math values and owns collision shapes and rigid bodies through IDs; its `Step` call applies the configured fixed step and maximum substep count. OpenGL, Bullet, and SDL types stay inside their implementation modules.
+
+Reflection registration is explicit and uses stable names for type IDs. The current registry exposes copyable properties with validated typed reads and writes; method, enum, and attribute metadata remain future extensions. `ObjectHandle` keeps its shared instance alive for as long as reflected access is possible.
 
 Detailed project planning notes are maintained locally and are not part of the repository.
 
