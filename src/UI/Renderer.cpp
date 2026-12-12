@@ -30,6 +30,11 @@ namespace Artnae::UI
             ErrorMessage = Exception.what();
             return false;
         }
+        if (!Renderer.BeginOverlay(ErrorMessage))
+        {
+            Renderer.SetViewProjection(PreviousViewProjection);
+            return false;
+        }
         ActiveRenderer = &Renderer;
         Vertices.clear();
         return true;
@@ -75,6 +80,7 @@ namespace Artnae::UI
         }
         Artnae::Renderer::OpenGLRenderer* Renderer = ActiveRenderer;
         const bool Drawn = Renderer->DrawTriangles(Vertices, Math::Matrix4{}, ErrorMessage);
+        Renderer->EndOverlay();
         Renderer->SetViewProjection(PreviousViewProjection);
         ActiveRenderer = nullptr;
         Vertices.clear();
@@ -85,6 +91,7 @@ namespace Artnae::UI
     {
         if (ActiveRenderer != nullptr)
         {
+            ActiveRenderer->EndOverlay();
             ActiveRenderer->SetViewProjection(PreviousViewProjection);
             ActiveRenderer = nullptr;
         }

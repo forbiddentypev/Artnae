@@ -37,6 +37,9 @@ namespace Artnae::Renderer
             decltype(&glClearColor) ClearColor = nullptr;
             decltype(&glClear) Clear = nullptr;
             decltype(&glEnable) Enable = nullptr;
+            decltype(&glDisable) Disable = nullptr;
+            decltype(&glIsEnabled) IsEnabled = nullptr;
+            decltype(&glBlendFunc) BlendFunc = nullptr;
             decltype(&glGetString) GetString = nullptr;
             PFNGLGENVERTEXARRAYSPROC GenVertexArrays = nullptr;
             PFNGLBINDVERTEXARRAYPROC BindVertexArray = nullptr;
@@ -82,6 +85,9 @@ namespace Artnae::Renderer
                 ARTNAE_LOAD_GL_FUNCTION(ClearColor, "glClearColor");
                 ARTNAE_LOAD_GL_FUNCTION(Clear, "glClear");
                 ARTNAE_LOAD_GL_FUNCTION(Enable, "glEnable");
+                ARTNAE_LOAD_GL_FUNCTION(Disable, "glDisable");
+                ARTNAE_LOAD_GL_FUNCTION(IsEnabled, "glIsEnabled");
+                ARTNAE_LOAD_GL_FUNCTION(BlendFunc, "glBlendFunc");
                 ARTNAE_LOAD_GL_FUNCTION(GetString, "glGetString");
                 ARTNAE_LOAD_GL_FUNCTION(GenVertexArrays, "glGenVertexArrays");
                 ARTNAE_LOAD_GL_FUNCTION(BindVertexArray, "glBindVertexArray");
@@ -306,6 +312,9 @@ namespace Artnae::Renderer
         std::unordered_map<MeshId, MeshBuffers> Meshes;
         std::unordered_map<TextureId, TextureResource> Textures;
         GLuint WhiteTexture = 0;
+        bool OverlayActive = false;
+        bool PreviousDepthTest = true;
+        bool PreviousBlend = false;
         bool Ready = false;
     };
 
@@ -869,5 +878,42 @@ namespace Artnae::Renderer
             return false;
         }
         return true;
+    }
+
+    bool OpenGLRenderer::BeginOverlay(std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        if (!IsInitialized() || Impl->OverlayActive)
+        {
+            ErrorMessage = Impl && Impl->OverlayActive
+                ? "An OpenGL overlay is already active."
+                : "OpenGL renderer is not initialized.";
+            return false;
+        }
+        if (!SDL_GL_MakeCurrent(Impl->NativeWindow, Impl->Context))
+        {
+            ErrorMessage = SDL_GetError();
+            return false;
+        }
+        Impl->PreviousDepthTest = Impl->GL.IsEnabled(GL_DEPTH_TEST) == GL_TRUE;
+        Impl->PreviousBlend = Impl->GL.IsEnabled(GL_BLEND) == GL_TRUE;
+        Impl->GL.Disable(GL_DEPTH_TEST);
+        Impl->GL.Enable(GL_BLEND);
+        Impl->GL.BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        Impl->OverlayActive = true;
+        return true;
+    }
+
+    void OpenGLRenderer::EndOverlay() noexcept
+    {
+        if (!IsInitialized() || !Impl->OverlayActive) return;
+        if (SDL_GL_MakeCurrent(Impl->NativeWindow, Impl->Context))
+        {
+            if (Impl->PreviousDepthTest) Impl->GL.Enable(GL_DEPTH_TEST);
+            else Impl->GL.Disable(GL_DEPTH_TEST);
+            if (Impl->PreviousBlend) Impl->GL.Enable(GL_BLEND);
+            else Impl->GL.Disable(GL_BLEND);
+        }
+        Impl->OverlayActive = false;
     }
 }

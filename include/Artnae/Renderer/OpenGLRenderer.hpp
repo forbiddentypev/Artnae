@@ -82,6 +82,8 @@ namespace Artnae::Renderer
         [[nodiscard]] bool DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
             TextureId Texture, std::string& ErrorMessage, Color MaterialTint = {});
         [[nodiscard]] bool Present(std::string& ErrorMessage);
+        [[nodiscard]] bool BeginOverlay(std::string& ErrorMessage);
+        void EndOverlay() noexcept;
 
     private:
         struct Implementation;

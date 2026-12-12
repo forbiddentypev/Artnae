@@ -89,12 +89,17 @@ int main()
     Artnae::UI::Renderer UIRenderer;
     const Artnae::Math::Matrix4 PreviousProjection = MovedRenderer.GetViewProjection();
     if (!UIRenderer.BeginFrame(MovedRenderer, 64.0F, 64.0F, ErrorMessage) ||
-        !UIRenderer.DrawRect({8.0F, 8.0F, 24.0F, 16.0F}, {0.2F, 0.4F, 0.8F, 1.0F}, ErrorMessage) ||
+        !UIRenderer.DrawRect({8.0F, 8.0F, 24.0F, 16.0F}, {0.2F, 0.4F, 0.8F, 0.5F}, ErrorMessage) ||
         !UIRenderer.Flush(ErrorMessage) ||
         MovedRenderer.GetViewProjection().Elements != PreviousProjection.Elements)
     {
         return 16;
     }
+    if (!MovedRenderer.BeginOverlay(ErrorMessage) || MovedRenderer.BeginOverlay(ErrorMessage))
+    {
+        return 17;
+    }
+    MovedRenderer.EndOverlay();
     const std::array<std::byte, 4> Texel{std::byte{255}, std::byte{128}, std::byte{64}, std::byte{255}};
     Artnae::Renderer::TextureId Texture = 0;
     Artnae::Renderer::TextureId InvalidTexture = 0;
