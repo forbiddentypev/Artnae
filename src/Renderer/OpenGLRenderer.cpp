@@ -62,6 +62,7 @@ namespace Artnae::Renderer
             PFNGLUSEPROGRAMPROC UseProgram = nullptr;
             PFNGLGETUNIFORMLOCATIONPROC GetUniformLocation = nullptr;
             PFNGLUNIFORMMATRIX4FVPROC UniformMatrix4fv = nullptr;
+            PFNGLUNIFORM4FPROC Uniform4f = nullptr;
             decltype(&glDrawArrays) DrawArrays = nullptr;
             decltype(&glDrawElements) DrawElements = nullptr;
 
@@ -98,6 +99,7 @@ namespace Artnae::Renderer
                 ARTNAE_LOAD_GL_FUNCTION(UseProgram, "glUseProgram");
                 ARTNAE_LOAD_GL_FUNCTION(GetUniformLocation, "glGetUniformLocation");
                 ARTNAE_LOAD_GL_FUNCTION(UniformMatrix4fv, "glUniformMatrix4fv");
+                ARTNAE_LOAD_GL_FUNCTION(Uniform4f, "glUniform4f");
                 ARTNAE_LOAD_GL_FUNCTION(DrawArrays, "glDrawArrays");
                 ARTNAE_LOAD_GL_FUNCTION(DrawElements, "glDrawElements");
 #undef ARTNAE_LOAD_GL_FUNCTION
@@ -138,23 +140,27 @@ namespace Artnae::Renderer
                   "layout(location=0) in vec3 Position;\n"
                   "layout(location=1) in vec4 Tint;\n"
                   "uniform mat4 Transform;\n"
+                  "uniform vec4 MaterialTint;\n"
                   "out vec4 VertexTint;\n"
                   "void main(){ gl_Position = Transform * vec4(Position, 1.0); VertexTint = Tint; }\n"
                 : "#version 330 core\n"
                   "layout(location=0) in vec3 Position;\n"
                   "layout(location=1) in vec4 Tint;\n"
                   "uniform mat4 Transform;\n"
+                  "uniform vec4 MaterialTint;\n"
                   "out vec4 VertexTint;\n"
                   "void main(){ gl_Position = Transform * vec4(Position, 1.0); VertexTint = Tint; }\n";
             const char* FragmentSource = Profile == OpenGLProfile::Embedded
                 ? "#version 300 es\nprecision highp float;\n"
                   "in vec4 VertexTint;\n"
+                  "uniform vec4 MaterialTint;\n"
                   "out vec4 FragmentColor;\n"
-                  "void main(){ FragmentColor = VertexTint; }\n"
+                  "void main(){ FragmentColor = VertexTint * MaterialTint; }\n"
                 : "#version 330 core\n"
                   "in vec4 VertexTint;\n"
+                  "uniform vec4 MaterialTint;\n"
                   "out vec4 FragmentColor;\n"
-                  "void main(){ FragmentColor = VertexTint; }\n";
+                  "void main(){ FragmentColor = VertexTint * MaterialTint; }\n";
 
             const GLuint VertexShader = CompileShader(GL, GL_VERTEX_SHADER, VertexSource, ErrorMessage);
             if (VertexShader == 0)
@@ -253,6 +259,7 @@ namespace Artnae::Renderer
         GLuint VertexArray = 0;
         GLuint Buffer = 0;
         GLint TransformUniform = -1;
+        GLint MaterialTintUniform = -1;
         MeshId NextMeshId = 1;
         std::unordered_map<MeshId, MeshBuffers> Meshes;
         bool Ready = false;
@@ -360,9 +367,11 @@ namespace Artnae::Renderer
         }
         NewImplementation->TransformUniform =
             NewImplementation->GL.GetUniformLocation(NewImplementation->Program, "Transform");
-        if (NewImplementation->TransformUniform < 0)
+        NewImplementation->MaterialTintUniform =
+            NewImplementation->GL.GetUniformLocation(NewImplementation->Program, "MaterialTint");
+        if (NewImplementation->TransformUniform < 0 || NewImplementation->MaterialTintUniform < 0)
         {
-            ErrorMessage = "OpenGL shader transform uniform was not found.";
+            ErrorMessage = "OpenGL shader transform or material uniform was not found.";
             return false;
         }
 
@@ -502,6 +511,7 @@ namespace Artnae::Renderer
         const Math::Matrix4 Transform = Math::Multiply(ViewProjection, ModelTransform);
         Impl->GL.UseProgram(Impl->Program);
         Impl->GL.UniformMatrix4fv(Impl->TransformUniform, 1, GL_FALSE, Transform.Elements.data());
+        Impl->GL.Uniform4f(Impl->MaterialTintUniform, 1.0F, 1.0F, 1.0F, 1.0F);
         Impl->GL.BindVertexArray(Impl->VertexArray);
         Impl->GL.BindBuffer(GL_ARRAY_BUFFER, Impl->Buffer);
         Impl->GL.BufferData(GL_ARRAY_BUFFER,
@@ -598,12 +608,18 @@ namespace Artnae::Renderer
     }
 
     bool OpenGLRenderer::DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
-        std::string& ErrorMessage)
+        std::string& ErrorMessage, Color MaterialTint)
     {
         ErrorMessage.clear();
         if (!IsInitialized())
         {
             ErrorMessage = "OpenGL renderer is not initialized.";
+            return false;
+        }
+        if (!std::isfinite(MaterialTint.Red) || !std::isfinite(MaterialTint.Green) ||
+            !std::isfinite(MaterialTint.Blue) || !std::isfinite(MaterialTint.Alpha))
+        {
+            ErrorMessage = "Material tint components must be finite.";
             return false;
         }
         const auto Found = Impl->Meshes.find(Id);
@@ -620,6 +636,8 @@ namespace Artnae::Renderer
         const Math::Matrix4 Transform = Math::Multiply(ViewProjection, ModelTransform);
         Impl->GL.UseProgram(Impl->Program);
         Impl->GL.UniformMatrix4fv(Impl->TransformUniform, 1, GL_FALSE, Transform.Elements.data());
+        Impl->GL.Uniform4f(Impl->MaterialTintUniform, MaterialTint.Red, MaterialTint.Green,
+            MaterialTint.Blue, MaterialTint.Alpha);
         Impl->GL.BindVertexArray(Found->second.VertexArray);
         Impl->GL.DrawElements(GL_TRIANGLES, Found->second.IndexCount, GL_UNSIGNED_INT, nullptr);
         return true;

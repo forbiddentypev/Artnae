@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -52,7 +53,8 @@ int main()
     const std::array<std::uint32_t, 3> Indices{0, 1, 2};
     Artnae::Renderer::MeshId Mesh = 0;
     if (!MovedRenderer.CreateMesh({Triangle, Indices}, Mesh, ErrorMessage) || Mesh == 0 ||
-        !MovedRenderer.DrawMesh(Mesh, Artnae::Math::Matrix4{}, ErrorMessage))
+        !MovedRenderer.DrawMesh(Mesh, Artnae::Math::Matrix4{}, ErrorMessage,
+            {0.7F, 0.8F, 0.9F, 1.0F}))
     {
         return 9;
     }
@@ -62,6 +64,13 @@ int main()
         ErrorMessage.empty() || !MovedRenderer.DestroyMesh(Mesh) || MovedRenderer.DestroyMesh(Mesh))
     {
         return 10;
+    }
+    if (!MovedRenderer.CreateMesh({Triangle, Indices}, Mesh, ErrorMessage) ||
+        MovedRenderer.DrawMesh(Mesh, Artnae::Math::Matrix4{}, ErrorMessage,
+            {std::numeric_limits<float>::quiet_NaN(), 1.0F, 1.0F, 1.0F}) ||
+        !MovedRenderer.DestroyMesh(Mesh))
+    {
+        return 11;
     }
     const std::array<Artnae::Renderer::Vertex, 2> IncompleteTriangle{};
     if (MovedRenderer.DrawTriangles(IncompleteTriangle, Artnae::Math::Matrix4{}, ErrorMessage) ||

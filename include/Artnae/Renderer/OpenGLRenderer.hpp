@@ -60,7 +60,7 @@ namespace Artnae::Renderer
             std::string& ErrorMessage);
         [[nodiscard]] bool DestroyMesh(MeshId Id) noexcept;
         [[nodiscard]] bool DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
-            std::string& ErrorMessage);
+            std::string& ErrorMessage, Color MaterialTint = {});
         [[nodiscard]] bool Present(std::string& ErrorMessage);
 
     private:
