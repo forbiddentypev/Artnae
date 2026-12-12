@@ -67,7 +67,7 @@ namespace Artnae::Audio
         }
         const std::size_t RiffEnd = static_cast<std::size_t>(RiffSize) + 8;
         std::uint16_t Format = 0, Channels = 0, BitsPerSample = 0, BlockAlign = 0;
-        std::uint32_t SampleRate = 0;
+        std::uint32_t SampleRate = 0, ByteRate = 0;
         std::size_t DataOffset = 0, DataSize = 0;
         bool HasFormat = false;
         for (std::size_t Cursor = 12; Cursor + 8 <= RiffEnd;)
@@ -89,6 +89,7 @@ namespace Artnae::Audio
                 Format = ReadU16(Data, ChunkStart);
                 Channels = ReadU16(Data, ChunkStart + 2);
                 SampleRate = ReadU32(Data, ChunkStart + 4);
+                ByteRate = ReadU32(Data, ChunkStart + 8);
                 BlockAlign = ReadU16(Data, ChunkStart + 12);
                 BitsPerSample = ReadU16(Data, ChunkStart + 14);
                 HasFormat = true;
@@ -109,7 +110,8 @@ namespace Artnae::Audio
         if (!HasFormat || DataSize == 0 || (Format != 1 && Format != 3) ||
             (Channels != 1 && Channels != 2) || SampleRate == 0 || SampleRate > 384000 ||
             (Format == 1 && BitsPerSample != 16) || (Format == 3 && BitsPerSample != 32) ||
-            BlockAlign != Channels * (BitsPerSample / 8) || DataSize % BlockAlign != 0)
+            BlockAlign != Channels * (BitsPerSample / 8) ||
+            ByteRate != SampleRate * static_cast<std::uint32_t>(BlockAlign) || DataSize % BlockAlign != 0)
         {
             ErrorMessage = "WAV must contain mono/stereo PCM16 or IEEE float32 audio.";
             return {};
@@ -133,7 +135,7 @@ namespace Artnae::Audio
             const std::size_t Offset = DataOffset + Frame * BlockAlign + Channel * (BitsPerSample / 8);
             if (Format == 1)
             {
-                const auto Value = static_cast<std::int16_t>(ReadU16(Data, Offset));
+                const auto Value = std::bit_cast<std::int16_t>(ReadU16(Data, Offset));
                 return static_cast<float>(Value) / 32768.0F;
             }
             const float Value = std::bit_cast<float>(ReadU32(Data, Offset));
