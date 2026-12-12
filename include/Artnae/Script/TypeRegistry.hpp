@@ -6,12 +6,14 @@
 
 #include <any>
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <typeindex>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -46,11 +48,19 @@ namespace Artnae::Script
         std::vector<AttributeDescriptor> Attributes;
     };
 
+    struct MethodDescriptor
+    {
+        std::string Name;
+        std::size_t ArgumentCount = 0;
+        bool ReturnsValue = false;
+    };
+
     struct TypeDescriptor
     {
         TypeId Id = 0;
         std::string Name;
         std::vector<PropertyDescriptor> Properties;
+        std::vector<MethodDescriptor> Methods;
         std::vector<AttributeDescriptor> Attributes;
     };
 
@@ -155,6 +165,30 @@ namespace Artnae::Script
                 std::type_index(typeid(Member)), Getter, Setter, ErrorMessage);
         }
 
+        template <typename T, typename Return, typename... Args>
+        [[nodiscard]] bool RegisterMethod(TypeId Id, std::string Name, Return (T::*Method)(Args...),
+            std::string& ErrorMessage)
+        {
+            static_assert((std::is_copy_constructible_v<std::remove_cvref_t<Args>> && ...),
+                "Reflected method arguments must be copyable values.");
+            static_assert(std::is_void_v<Return> || std::is_copy_constructible_v<Return>,
+                "Reflected method return values must be copyable.");
+            return RegisterMethodImpl(Id, std::move(Name), sizeof...(Args), !std::is_void_v<Return>,
+                std::type_index(typeid(T)), MakeMethodInvoker<T, Return, Args...>(Method), ErrorMessage);
+        }
+
+        template <typename T, typename Return, typename... Args>
+        [[nodiscard]] bool RegisterMethod(TypeId Id, std::string Name,
+            Return (T::*Method)(Args...) const, std::string& ErrorMessage)
+        {
+            static_assert((std::is_copy_constructible_v<std::remove_cvref_t<Args>> && ...),
+                "Reflected method arguments must be copyable values.");
+            static_assert(std::is_void_v<Return> || std::is_copy_constructible_v<Return>,
+                "Reflected method return values must be copyable.");
+            return RegisterMethodImpl(Id, std::move(Name), sizeof...(Args), !std::is_void_v<Return>,
+                std::type_index(typeid(T)), MakeMethodInvoker<T, Return, Args...>(Method), ErrorMessage);
+        }
+
         [[nodiscard]] bool RegisterTypeAttribute(TypeId Id, std::string Name, std::string Value,
             std::string& ErrorMessage);
         [[nodiscard]] bool RegisterPropertyAttribute(TypeId Id, std::string_view PropertyName,
@@ -187,6 +221,8 @@ namespace Artnae::Script
             std::any& Value, std::string& ErrorMessage) const;
         [[nodiscard]] bool WriteProperty(const ObjectHandle& Object, std::string_view Name,
             const std::any& Value, std::string& ErrorMessage) const;
+        [[nodiscard]] bool InvokeMethod(const ObjectHandle& Object, std::string_view Name,
+            const std::vector<std::any>& Arguments, std::any& Result, std::string& ErrorMessage) const;
 
     private:
         struct Implementation;
@@ -213,6 +249,61 @@ namespace Artnae::Script
             }
         }
 
+        template <typename T, typename Return, typename... Args, typename Method>
+        [[nodiscard]] static auto MakeMethodInvoker(Method MethodPointer)
+        {
+            return [MethodPointer](void* Object, const std::vector<std::any>& Arguments,
+                       std::any& Result, std::string& ErrorMessage) -> bool
+            {
+                if (Arguments.size() != sizeof...(Args))
+                {
+                    ErrorMessage = "Reflected method argument count does not match.";
+                    return false;
+                }
+                const auto TypedArguments = [&]<std::size_t... Index>(std::index_sequence<Index...>)
+                {
+                    return std::tuple<const std::remove_cvref_t<Args>*...>{
+                        std::any_cast<std::remove_cvref_t<Args>>(&Arguments[Index])...};
+                }(std::index_sequence_for<Args...>{});
+                const bool Valid = std::apply([](auto... Values) { return ((Values != nullptr) && ...); },
+                    TypedArguments);
+                if (!Valid)
+                {
+                    ErrorMessage = "Reflected method argument type does not match.";
+                    return false;
+                }
+                try
+                {
+                    if constexpr (std::is_void_v<Return>)
+                    {
+                        std::apply([&](auto... Values)
+                        {
+                            (static_cast<T*>(Object)->*MethodPointer)(*Values...);
+                        }, TypedArguments);
+                        Result.reset();
+                    }
+                    else
+                    {
+                        Result = std::apply([&](auto... Values)
+                        {
+                            return (static_cast<T*>(Object)->*MethodPointer)(*Values...);
+                        }, TypedArguments);
+                    }
+                    return true;
+                }
+                catch (const std::exception& Exception)
+                {
+                    ErrorMessage = Exception.what();
+                    return false;
+                }
+                catch (...)
+                {
+                    ErrorMessage = "Reflected method threw an unknown exception.";
+                    return false;
+                }
+            };
+        }
+
         [[nodiscard]] TypeId RegisterTypeImpl(std::string Name, std::type_index NativeType,
             std::string& ErrorMessage);
         [[nodiscard]] EnumId RegisterEnumImpl(std::string Name, std::type_index NativeType,
@@ -232,6 +323,10 @@ namespace Artnae::Script
             std::type_index DeclaringType, std::type_index PropertyType,
             std::function<bool(const void*, std::any&, std::string&)> Getter,
             std::function<bool(void*, const std::any&, std::string&)> Setter,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterMethodImpl(TypeId Id, std::string Name, std::size_t ArgumentCount,
+            bool ReturnsValue, std::type_index DeclaringType,
+            std::function<bool(void*, const std::vector<std::any>&, std::any&, std::string&)> Invoker,
             std::string& ErrorMessage);
         [[nodiscard]] ObjectHandle CreateHandleImpl(std::shared_ptr<void> Lifetime, void* Object,
             TypeId Id, std::type_index ActualType, std::string& ErrorMessage) const;

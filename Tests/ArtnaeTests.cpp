@@ -37,6 +37,8 @@ namespace
         std::string Name = "default";
         float Speed = 1.0F;
         Artnae::Math::Vector3 Position{};
+        void SetSpeed(float NewSpeed) { Speed = NewSpeed; }
+        [[nodiscard]] float ScaleSpeed(float Factor) const { return Speed * Factor; }
     };
 
     struct OtherReflectedType
@@ -226,6 +228,9 @@ namespace
             "reflection registers a numeric property");
         Check(Registry.RegisterProperty(Type, "Position", &ReflectedSettings::Position, ErrorMessage),
             "reflection registers a framework math property");
+        Check(Registry.RegisterMethod(Type, "SetSpeed", &ReflectedSettings::SetSpeed, ErrorMessage) &&
+                Registry.RegisterMethod(Type, "ScaleSpeed", &ReflectedSettings::ScaleSpeed, ErrorMessage),
+            "reflection registers mutable and const methods");
         Check(Registry.RegisterTypeAttribute(Type, "Category", "Settings", ErrorMessage),
             "reflection attaches metadata attributes to types");
         Check(Registry.RegisterPropertyAttribute(Type, "Speed", "Units", "m/s", ErrorMessage),
@@ -248,6 +253,15 @@ namespace
             "reflection safely writes a matching property value");
         Check(!Registry.WriteProperty(Handle, "Speed", std::any(42.0), ErrorMessage) && !ErrorMessage.empty(),
             "reflection rejects a mismatched property value type");
+        Check(Registry.InvokeMethod(Handle, "SetSpeed", {std::any(3.0F)}, Value, ErrorMessage) &&
+                Registry.ReadProperty(Handle, "Speed", Value, ErrorMessage) && std::any_cast<float>(Value) == 3.0F,
+            "reflection invokes methods that update the instance");
+        Check(Registry.InvokeMethod(Handle, "ScaleSpeed", {std::any(2.0F)}, Value, ErrorMessage) &&
+                std::any_cast<float>(Value) == 6.0F,
+            "reflection returns values from const methods");
+        Check(!Registry.InvokeMethod(Handle, "ScaleSpeed", {std::any(2)}, Value, ErrorMessage) &&
+                !ErrorMessage.empty(),
+            "reflection rejects method arguments with mismatched exact types");
         Check(Registry.ReadProperty(Handle, "Position", Value, ErrorMessage) &&
                 std::any_cast<Artnae::Math::Vector3>(&Value) != nullptr,
             "reflection reads Artnae-owned structured values");
@@ -255,7 +269,7 @@ namespace
         Artnae::Script::TypeDescriptor Descriptor;
         Check(Registry.FindType(Type, Descriptor) && Descriptor.Name == "Artnae.Tests.ReflectedSettings" &&
                 Descriptor.Properties.size() == 3 && Descriptor.Attributes.size() == 1 &&
-                Descriptor.Properties[1].Attributes.size() == 1,
+                Descriptor.Properties[1].Attributes.size() == 1 && Descriptor.Methods.size() == 2,
             "reflection exposes stable type and property metadata");
         Check(Registry.GetTypes().size() == 1, "reflection enumerates registered types deterministically");
 

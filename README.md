@@ -6,7 +6,7 @@ Artnae is a framework, not a complete game engine. Vehicle handling, race rules,
 
 ## Project status
 
-**Early foundation (0.13.0).** Artnae provides a C++20 library with SDL3 windowing and input with named keyboard/gamepad action mapping, application lifecycle and timing, framework-owned math, an OpenGL renderer with perspective camera matrices and persistent indexed mesh buffers, a Bullet rigid-body world, a type/property/enum reflection registry with metadata attributes, a lightweight hierarchical scene model, and rooted binary resource loading with shared handles and a weak cache. Scene objects support local transforms, cycle-checked parenting, world transforms, and subtree removal. Transform animation clips and a 48 kHz stereo PCM audio player are available. Textured materials, audio decoding and spatial playback, image/model decoding, UI, and editor tools remain in progress.
+**Early foundation (0.14.0).** Artnae provides a C++20 library with SDL3 windowing and input with named keyboard/gamepad action mapping, application lifecycle and timing, framework-owned math, an OpenGL renderer with perspective camera matrices and persistent indexed mesh buffers, a Bullet rigid-body world, a type/property/method/enum reflection registry with metadata attributes, a lightweight hierarchical scene model, and rooted binary resource loading with shared handles and a weak cache. Scene objects support local transforms, cycle-checked parenting, world transforms, and subtree removal. Transform animation clips and a 48 kHz stereo PCM audio player are available. Textured materials, audio decoding and spatial playback, image/model decoding, UI, and editor tools remain in progress.
 
 ## Design direction
 
@@ -26,7 +26,7 @@ SDL3 is pinned as a submodule at the `release-3.4.22` tag (commit `4efb4a0d95e81
 
 Math uses column-major matrices, column vectors, right-to-left transform composition, a right-handed view space, and OpenGL's negative-one-to-one clip depth. Renderer windows must be created with `WindowDescription::GraphicsSurface = true`; closing the window shuts down its attached renderer. Physics accepts Artnae math values and owns collision shapes and rigid bodies through IDs; its `Step` call applies the configured fixed step and maximum substep count. OpenGL, Bullet, and SDL types stay inside their implementation modules.
 
-Reflection registration is explicit and uses stable names for type and enum IDs. The registry exposes copyable properties with validated typed reads and writes, enum values, and string metadata attributes on types, properties, enums, and enum values. `ObjectHandle` keeps its shared instance alive for as long as reflected access is possible; reflected method invocation remains a future extension.
+Reflection registration is explicit and uses stable names for type and enum IDs. The registry exposes copyable properties with validated typed reads and writes, enum values, and string metadata attributes on types, properties, enums, and enum values. `ObjectHandle` keeps its shared instance alive for reflected property access and method invocation.
 
 `Scene` provides a generic tree of named objects and transforms without imposing a component system. Object IDs are local to one `Scene`; destroying an object removes its descendants. Use `GetWorldTransform` to retrieve the composed model matrix for renderer submission.
 

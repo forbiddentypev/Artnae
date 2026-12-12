@@ -17,11 +17,18 @@ namespace Artnae::Script
             std::function<bool(void*, const std::any&, std::string&)> Setter;
         };
 
+        struct RegisteredMethod
+        {
+            MethodDescriptor Descriptor;
+            std::function<bool(void*, const std::vector<std::any>&, std::any&, std::string&)> Invoker;
+        };
+
         struct RegisteredType
         {
             TypeDescriptor Descriptor;
             std::type_index NativeType{typeid(void)};
             std::vector<RegisteredProperty> Properties;
+            std::vector<RegisteredMethod> Methods;
         };
 
         struct RegisteredEnum
@@ -152,6 +159,42 @@ namespace Artnae::Script
         Type->second.Descriptor.Properties.push_back({Name, Kind, {}});
         Type->second.Properties.push_back({{std::move(Name), Kind, {}}, PropertyType,
             std::move(Getter), std::move(Setter)});
+        return true;
+    }
+
+    bool TypeRegistry::RegisterMethodImpl(TypeId Id, std::string Name, std::size_t ArgumentCount,
+        bool ReturnsValue, std::type_index DeclaringType,
+        std::function<bool(void*, const std::vector<std::any>&, std::any&, std::string&)> Invoker,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        if (Name.empty())
+        {
+            ErrorMessage = "Reflected method names must not be empty.";
+            return false;
+        }
+        std::unique_lock Lock(Impl->Mutex);
+        const auto Type = Impl->Types.find(Id);
+        if (Type == Impl->Types.end())
+        {
+            ErrorMessage = "Reflected type identifier was not found.";
+            return false;
+        }
+        if (Type->second.NativeType != DeclaringType)
+        {
+            ErrorMessage = "Method declaring type does not match the registered type.";
+            return false;
+        }
+        const auto Duplicate = std::find_if(Type->second.Methods.begin(), Type->second.Methods.end(),
+            [&Name](const RegisteredMethod& Method) { return Method.Descriptor.Name == Name; });
+        if (Duplicate != Type->second.Methods.end())
+        {
+            ErrorMessage = "Reflected method name is already registered on this type.";
+            return false;
+        }
+        MethodDescriptor Descriptor{std::move(Name), ArgumentCount, ReturnsValue};
+        Type->second.Descriptor.Methods.push_back(Descriptor);
+        Type->second.Methods.push_back({std::move(Descriptor), std::move(Invoker)});
         return true;
     }
 
@@ -500,6 +543,37 @@ namespace Artnae::Script
             return false;
         }
         return Setter(Object.Object, Value, ErrorMessage);
+    }
+
+    bool TypeRegistry::InvokeMethod(const ObjectHandle& Object, std::string_view Name,
+        const std::vector<std::any>& Arguments, std::any& Result, std::string& ErrorMessage) const
+    {
+        ErrorMessage.clear();
+        Result.reset();
+        if (!Object.IsValid())
+        {
+            ErrorMessage = "Reflected object handle is empty or invalid.";
+            return false;
+        }
+        std::function<bool(void*, const std::vector<std::any>&, std::any&, std::string&)> Invoker;
+        {
+            std::shared_lock Lock(Impl->Mutex);
+            const auto Type = Impl->Types.find(Object.Id);
+            if (Type == Impl->Types.end() || Type->second.NativeType != Object.ActualType)
+            {
+                ErrorMessage = "Reflected object type is not registered in this registry.";
+                return false;
+            }
+            const auto Method = std::find_if(Type->second.Methods.begin(), Type->second.Methods.end(),
+                [Name](const RegisteredMethod& Candidate) { return Candidate.Descriptor.Name == Name; });
+            if (Method == Type->second.Methods.end())
+            {
+                ErrorMessage = "Reflected method name was not found.";
+                return false;
+            }
+            Invoker = Method->Invoker;
+        }
+        return Invoker(Object.Object, Arguments, Result, ErrorMessage);
     }
 
     TypeId GetStableTypeId(std::string_view StableName) noexcept
