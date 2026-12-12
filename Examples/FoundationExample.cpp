@@ -1,10 +1,12 @@
 #include <Artnae/Animation/TransformClip.hpp>
+#include <Artnae/Animation/TransformPlayer.hpp>
 #include <Artnae/Platform/ActionMap.hpp>
 #include <Artnae/Scene/Scene.hpp>
 
 #include <iostream>
+#include <memory>
 #include <string>
-#include <vector>
+#include <utility>
 
 int main()
 {
@@ -28,11 +30,18 @@ int main()
         std::cerr << ErrorMessage << '\n';
         return 1;
     }
-    Artnae::Scene::SceneTransform Current;
-    if (!Clip.Sample(0.5, false, Current, ErrorMessage) ||
-        !Scene.SetTransform(ObjectId, Current, ErrorMessage))
+    auto SharedClip = std::make_shared<Artnae::Animation::TransformClip>(std::move(Clip));
+    Artnae::Animation::TransformPlayer Player;
+    if (!Player.Play(std::move(SharedClip), ObjectId, false, Scene, ErrorMessage) ||
+        !Player.Update(Scene, 0.5, ErrorMessage))
     {
         std::cerr << ErrorMessage << '\n';
+        return 1;
+    }
+    Artnae::Scene::SceneObjectDescriptor Current;
+    if (!Scene.GetObject(ObjectId, Current))
+    {
+        std::cerr << "Could not read the animated scene object.\n";
         return 1;
     }
 
@@ -43,7 +52,7 @@ int main()
         std::cerr << "Could not configure input actions.\n";
         return 1;
     }
-    std::cout << "Scene object " << ObjectId << " sampled at x=" << Current.Position.X
+    std::cout << "Scene object " << ObjectId << " animated at x=" << Current.Transform.Position.X
               << "; actions are ready for application input.\n";
     return 0;
 }
