@@ -63,6 +63,14 @@ namespace Artnae::Renderer
             PFNGLGETUNIFORMLOCATIONPROC GetUniformLocation = nullptr;
             PFNGLUNIFORMMATRIX4FVPROC UniformMatrix4fv = nullptr;
             PFNGLUNIFORM4FPROC Uniform4f = nullptr;
+            PFNGLUNIFORM1IPROC Uniform1i = nullptr;
+            decltype(&glGenTextures) GenTextures = nullptr;
+            decltype(&glDeleteTextures) DeleteTextures = nullptr;
+            decltype(&glBindTexture) BindTexture = nullptr;
+            decltype(&glTexImage2D) TexImage2D = nullptr;
+            decltype(&glTexParameteri) TexParameteri = nullptr;
+            PFNGLACTIVETEXTUREPROC ActiveTexture = nullptr;
+            decltype(&glGetIntegerv) GetIntegerv = nullptr;
             decltype(&glDrawArrays) DrawArrays = nullptr;
             decltype(&glDrawElements) DrawElements = nullptr;
 
@@ -100,6 +108,14 @@ namespace Artnae::Renderer
                 ARTNAE_LOAD_GL_FUNCTION(GetUniformLocation, "glGetUniformLocation");
                 ARTNAE_LOAD_GL_FUNCTION(UniformMatrix4fv, "glUniformMatrix4fv");
                 ARTNAE_LOAD_GL_FUNCTION(Uniform4f, "glUniform4f");
+                ARTNAE_LOAD_GL_FUNCTION(Uniform1i, "glUniform1i");
+                ARTNAE_LOAD_GL_FUNCTION(GenTextures, "glGenTextures");
+                ARTNAE_LOAD_GL_FUNCTION(DeleteTextures, "glDeleteTextures");
+                ARTNAE_LOAD_GL_FUNCTION(BindTexture, "glBindTexture");
+                ARTNAE_LOAD_GL_FUNCTION(TexImage2D, "glTexImage2D");
+                ARTNAE_LOAD_GL_FUNCTION(TexParameteri, "glTexParameteri");
+                ARTNAE_LOAD_GL_FUNCTION(ActiveTexture, "glActiveTexture");
+                ARTNAE_LOAD_GL_FUNCTION(GetIntegerv, "glGetIntegerv");
                 ARTNAE_LOAD_GL_FUNCTION(DrawArrays, "glDrawArrays");
                 ARTNAE_LOAD_GL_FUNCTION(DrawElements, "glDrawElements");
 #undef ARTNAE_LOAD_GL_FUNCTION
@@ -139,28 +155,36 @@ namespace Artnae::Renderer
                 ? "#version 300 es\nprecision highp float;\n"
                   "layout(location=0) in vec3 Position;\n"
                   "layout(location=1) in vec4 Tint;\n"
+                  "layout(location=2) in vec2 Uv;\n"
                   "uniform mat4 Transform;\n"
+                  "out vec2 TextureUv;\n"
                   "uniform vec4 MaterialTint;\n"
                   "out vec4 VertexTint;\n"
-                  "void main(){ gl_Position = Transform * vec4(Position, 1.0); VertexTint = Tint; }\n"
+                  "void main(){ gl_Position = Transform * vec4(Position, 1.0); VertexTint = Tint; TextureUv = Uv; }\n"
                 : "#version 330 core\n"
                   "layout(location=0) in vec3 Position;\n"
                   "layout(location=1) in vec4 Tint;\n"
+                  "layout(location=2) in vec2 Uv;\n"
                   "uniform mat4 Transform;\n"
+                  "out vec2 TextureUv;\n"
                   "uniform vec4 MaterialTint;\n"
                   "out vec4 VertexTint;\n"
-                  "void main(){ gl_Position = Transform * vec4(Position, 1.0); VertexTint = Tint; }\n";
+                  "void main(){ gl_Position = Transform * vec4(Position, 1.0); VertexTint = Tint; TextureUv = Uv; }\n";
             const char* FragmentSource = Profile == OpenGLProfile::Embedded
                 ? "#version 300 es\nprecision highp float;\n"
                   "in vec4 VertexTint;\n"
+                  "in vec2 TextureUv;\n"
                   "uniform vec4 MaterialTint;\n"
+                  "uniform sampler2D MaterialTexture;\n"
                   "out vec4 FragmentColor;\n"
-                  "void main(){ FragmentColor = VertexTint * MaterialTint; }\n"
+                  "void main(){ FragmentColor = VertexTint * MaterialTint * texture(MaterialTexture, TextureUv); }\n"
                 : "#version 330 core\n"
                   "in vec4 VertexTint;\n"
+                  "in vec2 TextureUv;\n"
                   "uniform vec4 MaterialTint;\n"
+                  "uniform sampler2D MaterialTexture;\n"
                   "out vec4 FragmentColor;\n"
-                  "void main(){ FragmentColor = VertexTint * MaterialTint; }\n";
+                  "void main(){ FragmentColor = VertexTint * MaterialTint * texture(MaterialTexture, TextureUv); }\n";
 
             const GLuint VertexShader = CompileShader(GL, GL_VERTEX_SHADER, VertexSource, ErrorMessage);
             if (VertexShader == 0)
@@ -214,6 +238,11 @@ namespace Artnae::Renderer
             GLsizei IndexCount = 0;
         };
 
+        struct TextureResource
+        {
+            GLuint Handle = 0;
+        };
+
         ~Implementation() { Release(); }
 
         void Release() noexcept
@@ -236,6 +265,17 @@ namespace Artnae::Renderer
                     if (Mesh.VertexArray != 0) GL.DeleteVertexArrays(1, &Mesh.VertexArray);
                 }
                 Meshes.clear();
+                for (auto& [Id, Texture] : Textures)
+                {
+                    (void)Id;
+                    if (Texture.Handle != 0) GL.DeleteTextures(1, &Texture.Handle);
+                }
+                Textures.clear();
+                if (WhiteTexture != 0 && GL.DeleteTextures != nullptr)
+                {
+                    GL.DeleteTextures(1, &WhiteTexture);
+                    WhiteTexture = 0;
+                }
                 if (VertexArray != 0 && GL.DeleteVertexArrays != nullptr)
                 {
                     GL.DeleteVertexArrays(1, &VertexArray);
@@ -260,16 +300,21 @@ namespace Artnae::Renderer
         GLuint Buffer = 0;
         GLint TransformUniform = -1;
         GLint MaterialTintUniform = -1;
+        GLint MaterialTextureUniform = -1;
         MeshId NextMeshId = 1;
+        TextureId NextTextureId = 1;
         std::unordered_map<MeshId, MeshBuffers> Meshes;
+        std::unordered_map<TextureId, TextureResource> Textures;
+        GLuint WhiteTexture = 0;
         bool Ready = false;
     };
 
     static_assert(sizeof(Math::Vector3) == sizeof(float) * 3);
     static_assert(sizeof(Color) == sizeof(float) * 4);
-    static_assert(sizeof(Vertex) == sizeof(float) * 7);
+    static_assert(sizeof(Vertex) == sizeof(float) * 9);
     static_assert(offsetof(Vertex, Position) == 0);
     static_assert(offsetof(Vertex, Tint) == sizeof(float) * 3);
+    static_assert(offsetof(Vertex, TextureCoordinates) == sizeof(float) * 7);
 
     OpenGLRenderer::OpenGLRenderer() noexcept = default;
     OpenGLRenderer::~OpenGLRenderer() { Shutdown(); }
@@ -369,9 +414,12 @@ namespace Artnae::Renderer
             NewImplementation->GL.GetUniformLocation(NewImplementation->Program, "Transform");
         NewImplementation->MaterialTintUniform =
             NewImplementation->GL.GetUniformLocation(NewImplementation->Program, "MaterialTint");
-        if (NewImplementation->TransformUniform < 0 || NewImplementation->MaterialTintUniform < 0)
+        NewImplementation->MaterialTextureUniform =
+            NewImplementation->GL.GetUniformLocation(NewImplementation->Program, "MaterialTexture");
+        if (NewImplementation->TransformUniform < 0 || NewImplementation->MaterialTintUniform < 0 ||
+            NewImplementation->MaterialTextureUniform < 0)
         {
-            ErrorMessage = "OpenGL shader transform or material uniform was not found.";
+            ErrorMessage = "OpenGL shader transform, tint, or texture uniform was not found.";
             return false;
         }
 
@@ -391,6 +439,27 @@ namespace Artnae::Renderer
         NewImplementation->GL.EnableVertexAttribArray(1);
         NewImplementation->GL.VertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE,
             static_cast<GLsizei>(sizeof(Vertex)), reinterpret_cast<const void*>(offsetof(Vertex, Tint)));
+        NewImplementation->GL.EnableVertexAttribArray(2);
+        NewImplementation->GL.VertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE,
+            static_cast<GLsizei>(sizeof(Vertex)),
+            reinterpret_cast<const void*>(offsetof(Vertex, TextureCoordinates)));
+        constexpr std::array<std::uint8_t, 4> WhitePixel{255, 255, 255, 255};
+        NewImplementation->GL.GenTextures(1, &NewImplementation->WhiteTexture);
+        if (NewImplementation->WhiteTexture == 0)
+        {
+            ErrorMessage = "OpenGL could not allocate the default white texture.";
+            return false;
+        }
+        NewImplementation->GL.ActiveTexture(GL_TEXTURE0);
+        NewImplementation->GL.BindTexture(GL_TEXTURE_2D, NewImplementation->WhiteTexture);
+        NewImplementation->GL.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        NewImplementation->GL.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        NewImplementation->GL.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        NewImplementation->GL.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        NewImplementation->GL.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA,
+            GL_UNSIGNED_BYTE, WhitePixel.data());
+        NewImplementation->GL.UseProgram(NewImplementation->Program);
+        NewImplementation->GL.Uniform1i(NewImplementation->MaterialTextureUniform, 0);
         NewImplementation->GL.Enable(GL_DEPTH_TEST);
         NewImplementation->Ready = true;
         Impl = std::move(NewImplementation);
@@ -512,6 +581,9 @@ namespace Artnae::Renderer
         Impl->GL.UseProgram(Impl->Program);
         Impl->GL.UniformMatrix4fv(Impl->TransformUniform, 1, GL_FALSE, Transform.Elements.data());
         Impl->GL.Uniform4f(Impl->MaterialTintUniform, 1.0F, 1.0F, 1.0F, 1.0F);
+        Impl->GL.ActiveTexture(GL_TEXTURE0);
+        Impl->GL.BindTexture(GL_TEXTURE_2D, Impl->WhiteTexture);
+        Impl->GL.Uniform1i(Impl->MaterialTextureUniform, 0);
         Impl->GL.BindVertexArray(Impl->VertexArray);
         Impl->GL.BindBuffer(GL_ARRAY_BUFFER, Impl->Buffer);
         Impl->GL.BufferData(GL_ARRAY_BUFFER,
@@ -553,6 +625,11 @@ namespace Artnae::Renderer
             return false;
         }
 
+        if (Impl->NextMeshId == 0)
+        {
+            ErrorMessage = "Mesh identifier space is exhausted.";
+            return false;
+        }
         Implementation::MeshBuffers Mesh;
         Mesh.IndexCount = static_cast<GLsizei>(Description.Indices.size());
         Impl->GL.GenVertexArrays(1, &Mesh.VertexArray);
@@ -579,8 +656,22 @@ namespace Artnae::Renderer
         Impl->GL.EnableVertexAttribArray(1);
         Impl->GL.VertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(sizeof(Vertex)),
             reinterpret_cast<const void*>(offsetof(Vertex, Tint)));
+        Impl->GL.EnableVertexAttribArray(2);
+        Impl->GL.VertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(sizeof(Vertex)),
+            reinterpret_cast<const void*>(offsetof(Vertex, TextureCoordinates)));
         const MeshId NewId = Impl->NextMeshId++;
-        Impl->Meshes.emplace(NewId, Mesh);
+        try
+        {
+            Impl->Meshes.emplace(NewId, Mesh);
+        }
+        catch (...)
+        {
+            Impl->GL.DeleteBuffers(1, &Mesh.IndexBuffer);
+            Impl->GL.DeleteBuffers(1, &Mesh.VertexBuffer);
+            Impl->GL.DeleteVertexArrays(1, &Mesh.VertexArray);
+            ErrorMessage = "Could not record the OpenGL mesh resource.";
+            return false;
+        }
         Id = NewId;
         return true;
     }
@@ -607,8 +698,92 @@ namespace Artnae::Renderer
         return true;
     }
 
+    bool OpenGLRenderer::CreateTexture(const TextureDescription& Description, TextureId& Id,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        Id = 0;
+        if (!IsInitialized())
+        {
+            ErrorMessage = "OpenGL renderer is not initialized.";
+            return false;
+        }
+        if (!SDL_GL_MakeCurrent(Impl->NativeWindow, Impl->Context))
+        {
+            ErrorMessage = SDL_GetError();
+            return false;
+        }
+        GLint MaximumSize = 0;
+        Impl->GL.GetIntegerv(GL_MAX_TEXTURE_SIZE, &MaximumSize);
+        const std::size_t Width = Description.Width > 0 ? static_cast<std::size_t>(Description.Width) : 0;
+        const std::size_t Height = Description.Height > 0 ? static_cast<std::size_t>(Description.Height) : 0;
+        if (Width == 0 || Height == 0 || Description.Width > MaximumSize || Description.Height > MaximumSize ||
+            Width > std::numeric_limits<std::size_t>::max() / Height / 4 ||
+            Description.Rgba8Pixels.size() != Width * Height * 4)
+        {
+            ErrorMessage = "RGBA8 texture dimensions or pixel data size are invalid.";
+            return false;
+        }
+        GLuint Handle = 0;
+        Impl->GL.GenTextures(1, &Handle);
+        if (Handle == 0)
+        {
+            ErrorMessage = "OpenGL could not allocate a texture object.";
+            return false;
+        }
+        Impl->GL.ActiveTexture(GL_TEXTURE0);
+        Impl->GL.BindTexture(GL_TEXTURE_2D, Handle);
+        Impl->GL.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        Impl->GL.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        Impl->GL.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        Impl->GL.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        Impl->GL.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, Description.Width, Description.Height,
+            0, GL_RGBA, GL_UNSIGNED_BYTE, Description.Rgba8Pixels.data());
+        if (Impl->NextTextureId == 0)
+        {
+            Impl->GL.DeleteTextures(1, &Handle);
+            ErrorMessage = "Texture identifier space is exhausted.";
+            return false;
+        }
+        const TextureId NewId = Impl->NextTextureId++;
+        try
+        {
+            Impl->Textures.emplace(NewId, Implementation::TextureResource{Handle});
+        }
+        catch (...)
+        {
+            Impl->GL.DeleteTextures(1, &Handle);
+            ErrorMessage = "Could not record the OpenGL texture resource.";
+            return false;
+        }
+        Id = NewId;
+        return true;
+    }
+
+    bool OpenGLRenderer::DestroyTexture(TextureId Id) noexcept
+    {
+        if (!IsInitialized() || Id == 0)
+        {
+            return false;
+        }
+        const auto Found = Impl->Textures.find(Id);
+        if (Found == Impl->Textures.end() || !SDL_GL_MakeCurrent(Impl->NativeWindow, Impl->Context))
+        {
+            return false;
+        }
+        Impl->GL.DeleteTextures(1, &Found->second.Handle);
+        Impl->Textures.erase(Found);
+        return true;
+    }
+
     bool OpenGLRenderer::DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
         std::string& ErrorMessage, Color MaterialTint)
+    {
+        return DrawMesh(Id, ModelTransform, TextureId{0}, ErrorMessage, MaterialTint);
+    }
+
+    bool OpenGLRenderer::DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
+        TextureId Texture, std::string& ErrorMessage, Color MaterialTint)
     {
         ErrorMessage.clear();
         if (!IsInitialized())
@@ -620,6 +795,12 @@ namespace Artnae::Renderer
             !std::isfinite(MaterialTint.Blue) || !std::isfinite(MaterialTint.Alpha))
         {
             ErrorMessage = "Material tint components must be finite.";
+            return false;
+        }
+        const auto TextureResource = Texture == 0 ? Impl->Textures.end() : Impl->Textures.find(Texture);
+        if (Texture != 0 && TextureResource == Impl->Textures.end())
+        {
+            ErrorMessage = "Texture identifier was not found in this renderer.";
             return false;
         }
         const auto Found = Impl->Meshes.find(Id);
@@ -638,6 +819,10 @@ namespace Artnae::Renderer
         Impl->GL.UniformMatrix4fv(Impl->TransformUniform, 1, GL_FALSE, Transform.Elements.data());
         Impl->GL.Uniform4f(Impl->MaterialTintUniform, MaterialTint.Red, MaterialTint.Green,
             MaterialTint.Blue, MaterialTint.Alpha);
+        Impl->GL.ActiveTexture(GL_TEXTURE0);
+        Impl->GL.BindTexture(GL_TEXTURE_2D,
+            Texture == 0 ? Impl->WhiteTexture : TextureResource->second.Handle);
+        Impl->GL.Uniform1i(Impl->MaterialTextureUniform, 0);
         Impl->GL.BindVertexArray(Found->second.VertexArray);
         Impl->GL.DrawElements(GL_TRIANGLES, Found->second.IndexCount, GL_UNSIGNED_INT, nullptr);
         return true;

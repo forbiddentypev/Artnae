@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <cstdint>
+#include <cstddef>
 #include <span>
 #include <string>
 
@@ -13,11 +14,19 @@
 namespace Artnae::Renderer
 {
     using MeshId = std::uint64_t;
+    using TextureId = std::uint64_t;
 
     struct MeshDescription
     {
         std::span<const Vertex> Vertices;
         std::span<const std::uint32_t> Indices;
+    };
+
+    struct TextureDescription
+    {
+        int Width = 0;
+        int Height = 0;
+        std::span<const std::byte> Rgba8Pixels;
     };
 
     enum class OpenGLProfile
@@ -61,6 +70,11 @@ namespace Artnae::Renderer
         [[nodiscard]] bool DestroyMesh(MeshId Id) noexcept;
         [[nodiscard]] bool DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
             std::string& ErrorMessage, Color MaterialTint = {});
+        [[nodiscard]] bool CreateTexture(const TextureDescription& Description, TextureId& Id,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool DestroyTexture(TextureId Id) noexcept;
+        [[nodiscard]] bool DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
+            TextureId Texture, std::string& ErrorMessage, Color MaterialTint = {});
         [[nodiscard]] bool Present(std::string& ErrorMessage);
 
     private:

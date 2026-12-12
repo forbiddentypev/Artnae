@@ -369,6 +369,12 @@ namespace
             const char Payload[] = {'A', '\0', 'B'};
             Output.write(Payload, sizeof(Payload));
         }
+        {
+            std::ofstream Output(Root / "assets" / "tiny.ppm", std::ios::binary);
+            Output << "P6\n2 1\n255\n";
+            const unsigned char Pixels[] = {255, 0, 0, 0, 255, 0};
+            Output.write(reinterpret_cast<const char*>(Pixels), sizeof(Pixels));
+        }
 
         Artnae::Resources::ResourceManager Resources;
         std::string ErrorMessage;
@@ -383,6 +389,13 @@ namespace
             "resource manager rejects paths outside its root");
         Check(!Resources.LoadBinary("missing.bin", ErrorMessage) && !ErrorMessage.empty(),
             "resource manager reports missing files");
+        const auto Image = Resources.LoadImage("assets/tiny.ppm", ErrorMessage);
+        Check(Image && Image->Width == 2 && Image->Height == 1 && Image->Rgba8Pixels.size() == 8 &&
+                Image->Rgba8Pixels[0] == std::byte{255} && Image->Rgba8Pixels[1] == std::byte{0} &&
+                Image->Rgba8Pixels[4] == std::byte{0} && Image->Rgba8Pixels[5] == std::byte{255},
+            "resource manager decodes binary PPM images to cached RGBA8 data");
+        Check(Resources.LoadImage("assets/tiny.ppm", ErrorMessage) == Image,
+            "resource manager reuses a live decoded image handle");
         Resources.ClearExpired();
         std::filesystem::remove_all(Root, FileError);
     }

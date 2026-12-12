@@ -19,6 +19,17 @@ namespace Artnae::Resources
 
     using BinaryResourceHandle = std::shared_ptr<const BinaryResource>;
 
+    struct ImageResource
+    {
+        std::filesystem::path Path;
+        int Width = 0;
+        int Height = 0;
+        // RGBA8 rows are stored bottom-to-top for direct OpenGL texture upload.
+        std::vector<std::byte> Rgba8Pixels;
+    };
+
+    using ImageResourceHandle = std::shared_ptr<const ImageResource>;
+
     class ResourceManager
     {
     public:
@@ -26,11 +37,14 @@ namespace Artnae::Resources
         [[nodiscard]] std::filesystem::path GetRoot() const;
         [[nodiscard]] BinaryResourceHandle LoadBinary(std::filesystem::path RelativePath,
             std::string& ErrorMessage);
+        [[nodiscard]] ImageResourceHandle LoadImage(std::filesystem::path RelativePath,
+            std::string& ErrorMessage);
         void ClearExpired();
 
     private:
         mutable std::mutex Mutex;
         std::filesystem::path Root;
         std::unordered_map<std::string, std::weak_ptr<const BinaryResource>> Cache;
+        std::unordered_map<std::string, std::weak_ptr<const ImageResource>> ImageCache;
     };
 }

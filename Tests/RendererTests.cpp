@@ -3,6 +3,7 @@
 #include <Artnae/Renderer/OpenGLRenderer.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -57,6 +58,18 @@ int main()
             {0.7F, 0.8F, 0.9F, 1.0F}))
     {
         return 9;
+    }
+    const std::array<std::byte, 4> Texel{std::byte{255}, std::byte{128}, std::byte{64}, std::byte{255}};
+    Artnae::Renderer::TextureId Texture = 0;
+    Artnae::Renderer::TextureId InvalidTexture = 0;
+    if (!MovedRenderer.CreateTexture({1, 1, Texel}, Texture, ErrorMessage) || Texture == 0 ||
+        !MovedRenderer.DrawMesh(Mesh, Artnae::Math::Matrix4{}, Texture, ErrorMessage) ||
+        MovedRenderer.DrawMesh(Mesh, Artnae::Math::Matrix4{}, Texture + 1, ErrorMessage) ||
+        ErrorMessage.empty() ||
+        MovedRenderer.CreateTexture({0, 1, Texel}, InvalidTexture, ErrorMessage) ||
+        !MovedRenderer.DestroyTexture(Texture))
+    {
+        return 12;
     }
     const std::array<std::uint32_t, 3> InvalidIndices{0, 1, 3};
     Artnae::Renderer::MeshId InvalidMesh = 0;
