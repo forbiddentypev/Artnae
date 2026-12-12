@@ -3,6 +3,8 @@
 #include <Artnae/Math/Functions.hpp>
 #include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Platform/Window.hpp>
+#include <Artnae/Platform/ActionMap.hpp>
+#include <Artnae/Platform/InputState.hpp>
 #include <Artnae/Renderer/Camera.hpp>
 #include <Artnae/Resources/ResourceManager.hpp>
 #include <Artnae/Script/TypeRegistry.hpp>
@@ -368,6 +370,25 @@ namespace
             "perspective camera rejects invalid projection settings");
     }
 
+    void TestActionMap()
+    {
+        Artnae::Platform::ActionMap Actions;
+        Artnae::Platform::InputState Input;
+        Check(Actions.BindKey("Accelerate", Artnae::Platform::KeyCode::W) &&
+                Actions.BindKey("Accelerate", Artnae::Platform::KeyCode::Up) &&
+                Actions.BindGamepadAxis("Steer", Artnae::Platform::GamepadAxis::LeftX),
+            "action map binds keyboard and gamepad controls");
+        Check(Actions.GetValue("Accelerate", Input) == 0.0F && Actions.GetValue("Unknown", Input) == 0.0F,
+            "action map returns neutral values for released or unbound controls");
+        Check(!Actions.BindKey("", Artnae::Platform::KeyCode::W) &&
+                !Actions.BindKey("Invalid", Artnae::Platform::KeyCode::Count) &&
+                !Actions.BindGamepadAxis("Invalid", Artnae::Platform::GamepadAxis::Count),
+            "action map rejects invalid bindings");
+        Actions.Clear("Accelerate");
+        Check(Actions.GetValue("Accelerate", Input) == 0.0F,
+            "action map clears named bindings");
+    }
+
     void TestApplicationRunner()
     {
         Artnae::Platform::Window Window;
@@ -637,6 +658,7 @@ int main()
     TestSceneHierarchy();
     TestResourceManager();
     TestPerspectiveCamera();
+    TestActionMap();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();

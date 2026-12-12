@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.10.0 LANGUAGES C CXX)
+project(Artnae VERSION 0.11.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(ARTNAE_BUILD_TESTS_DEFAULT ON)
@@ -49,6 +49,7 @@ add_library(Artnae STATIC
     src/Math/Math.cpp
     src/Physics/PhysicsWorld.cpp
     src/Platform/EventQueue.cpp
+    src/Platform/ActionMap.cpp
     src/Platform/InputState.cpp
     src/Platform/Window.cpp
     src/Renderer/OpenGLRenderer.cpp
