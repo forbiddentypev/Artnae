@@ -1,4 +1,5 @@
 #include <Artnae/Core/Application.hpp>
+#include <Artnae/Audio/AudioPlayer.hpp>
 #include <Artnae/Animation/TransformClip.hpp>
 #include <Artnae/Core/ApplicationRunner.hpp>
 #include <Artnae/Math/Functions.hpp>
@@ -414,6 +415,21 @@ namespace
             "transform clip rejects duplicate keyframe times");
     }
 
+    void TestAudioClip()
+    {
+        std::string ErrorMessage;
+        const auto Clip = Artnae::Audio::AudioClip::Create({0.0F, 0.5F, -0.5F, 0.0F}, ErrorMessage);
+        Check(Clip && Clip->Samples.size() == 4 && ErrorMessage.empty(),
+            "audio clip accepts finite interleaved stereo samples");
+        Check(!Artnae::Audio::AudioClip::Create({0.0F}, ErrorMessage) && !ErrorMessage.empty(),
+            "audio clip rejects incomplete stereo frames");
+        Check(!Artnae::Audio::AudioClip::Create({0.0F, std::numeric_limits<float>::infinity()}, ErrorMessage),
+            "audio clip rejects non-finite samples");
+        Artnae::Audio::AudioPlayer Player;
+        Check(!Player.Play(Clip, false, ErrorMessage) && !ErrorMessage.empty(),
+            "audio player reports playback before initialization");
+    }
+
     void TestApplicationRunner()
     {
         Artnae::Platform::Window Window;
@@ -685,6 +701,7 @@ int main()
     TestPerspectiveCamera();
     TestActionMap();
     TestTransformClip();
+    TestAudioClip();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();
