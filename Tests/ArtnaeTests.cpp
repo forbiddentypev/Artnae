@@ -4,6 +4,7 @@
 #include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Platform/Window.hpp>
 #include <Artnae/Script/TypeRegistry.hpp>
+#include <Artnae/Scene/Scene.hpp>
 #include <Artnae/Time/FixedStepScheduler.hpp>
 #include <Artnae/Time/FrameTimer.hpp>
 
@@ -243,6 +244,55 @@ namespace
             "reflection rejects handles whose native type does not match metadata");
         Handle = {};
         Check(WeakSettings.expired(), "reflected instance lifetime ends when its final handle is released");
+    }
+
+    void TestSceneHierarchy()
+    {
+        Artnae::Scene::Scene Scene;
+        std::string ErrorMessage;
+        Artnae::Scene::SceneObjectDescription ParentDescription;
+        ParentDescription.Name = "Root";
+        ParentDescription.Transform.Position = {2.0F, 0.0F, 0.0F};
+        Artnae::Scene::SceneObjectId ParentId = 0;
+        Check(Scene.CreateObject(ParentDescription, ParentId, ErrorMessage) && ParentId != 0,
+            "scene creates a named root object");
+
+        Artnae::Scene::SceneObjectDescription ChildDescription;
+        ChildDescription.Name = "Child";
+        ChildDescription.Transform.Position = {0.0F, 3.0F, 0.0F};
+        Artnae::Scene::SceneObjectId ChildId = 0;
+        Check(Scene.CreateObject(ChildDescription, ChildId, ErrorMessage), "scene creates a child object");
+        Check(Scene.SetParent(ChildId, ParentId, ErrorMessage), "scene parents one object beneath another");
+
+        Artnae::Scene::SceneObjectDescription GrandchildDescription;
+        GrandchildDescription.Name = "Grandchild";
+        Artnae::Scene::SceneObjectId GrandchildId = 0;
+        Check(Scene.CreateObject(GrandchildDescription, GrandchildId, ErrorMessage),
+            "scene creates a nested object");
+        Check(Scene.SetParent(GrandchildId, ChildId, ErrorMessage), "scene builds a nested hierarchy");
+        Check(!Scene.SetParent(ParentId, GrandchildId, ErrorMessage) && !ErrorMessage.empty(),
+            "scene rejects hierarchy cycles");
+
+        Artnae::Math::Matrix4 WorldTransform;
+        Check(Scene.GetWorldTransform(ChildId, WorldTransform, ErrorMessage),
+            "scene calculates parented world transforms");
+        const auto WorldPosition = Artnae::Math::TransformPoint(WorldTransform, {});
+        Check(std::abs(WorldPosition.X - 2.0F) < 0.0001F && std::abs(WorldPosition.Y - 3.0F) < 0.0001F,
+            "scene composes parent and local translations");
+        Check(Scene.GetObjects().size() == 3, "scene enumerates objects in deterministic ID order");
+        Check(Scene.DestroyObject(ChildId) && !Scene.DestroyObject(ChildId),
+            "scene destroys an object and its descendants once");
+        Artnae::Scene::SceneObjectDescriptor Object;
+        Check(!Scene.GetObject(GrandchildId, Object), "destroying a parent removes its subtree");
+        Check(Scene.GetObject(ParentId, Object) && Object.Name == "Root",
+            "destroying a child subtree preserves the parent");
+
+        Artnae::Scene::SceneObjectDescription InvalidDescription;
+        InvalidDescription.Name = "Invalid";
+        InvalidDescription.Transform.Rotation = {0.0F, 0.0F, 0.0F, 0.0F};
+        Artnae::Scene::SceneObjectId InvalidId = 0;
+        Check(!Scene.CreateObject(InvalidDescription, InvalidId, ErrorMessage) && !ErrorMessage.empty(),
+            "scene rejects invalid transform rotations");
     }
 
     void TestApplicationRunner()
@@ -511,6 +561,7 @@ int main()
     TestFixedStepValidation();
     TestPhysicsWorld();
     TestReflectionRegistry();
+    TestSceneHierarchy();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();
