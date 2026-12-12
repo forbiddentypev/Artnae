@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.21.0 LANGUAGES C CXX)
+project(Artnae VERSION 0.22.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(ARTNAE_BUILD_TESTS_DEFAULT ON)
@@ -100,7 +100,7 @@ if(ARTNAE_BUILD_TESTS)
         target_compile_options(ArtnaeTests PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
     endif()
     add_test(NAME ArtnaeTests COMMAND ArtnaeTests)
-    set_tests_properties(ArtnaeTests PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+    set_tests_properties(ArtnaeTests PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
 
     add_executable(ArtnaeRendererTests Tests/RendererTests.cpp)
     target_link_libraries(ArtnaeRendererTests PRIVATE Artnae::Artnae)

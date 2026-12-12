@@ -478,9 +478,39 @@ namespace
             "audio clip rejects incomplete stereo frames");
         Check(!Artnae::Audio::AudioClip::Create({0.0F, std::numeric_limits<float>::infinity()}, ErrorMessage),
             "audio clip rejects non-finite samples");
+        std::vector<std::byte> Wav;
+        const auto AppendText = [&Wav](std::string_view Text)
+        {
+            for (const char Character : Text) Wav.push_back(static_cast<std::byte>(Character));
+        };
+        const auto Append16 = [&Wav](std::uint16_t Value)
+        {
+            Wav.push_back(static_cast<std::byte>(Value & 0xffU));
+            Wav.push_back(static_cast<std::byte>((Value >> 8U) & 0xffU));
+        };
+        const auto Append32 = [&Wav](std::uint32_t Value)
+        {
+            for (unsigned Shift = 0; Shift < 32; Shift += 8)
+                Wav.push_back(static_cast<std::byte>((Value >> Shift) & 0xffU));
+        };
+        AppendText("RIFF"); Append32(40); AppendText("WAVE");
+        AppendText("fmt "); Append32(16); Append16(1); Append16(1); Append32(24000);
+        Append32(48000); Append16(2); Append16(16);
+        AppendText("data"); Append32(4); Append16(0); Append16(16384);
+        const auto Decoded = Artnae::Audio::AudioClip::DecodeWav(Wav, ErrorMessage);
+        Check(Decoded && Decoded->Samples.size() == 8 && std::abs(Decoded->Samples[2] - 0.25F) < 1.0e-5F &&
+                Decoded->Samples[4] == 0.5F && Decoded->Samples[5] == 0.5F,
+            "WAV decoder converts mono PCM16 and resamples it to stereo 48 kHz");
+        Check(!Artnae::Audio::AudioClip::DecodeWav({}, ErrorMessage) && !ErrorMessage.empty(),
+            "WAV decoder rejects invalid headers");
         Artnae::Audio::AudioPlayer Player;
         Check(!Player.Play(Clip, false, ErrorMessage) && !ErrorMessage.empty(),
             "audio player reports playback before initialization");
+        Check(Player.Initialize(ErrorMessage) && Player.Play(Clip, true, ErrorMessage) && Player.IsInitialized(),
+            "audio player initializes a device and starts a PCM clip");
+        Player.Stop();
+        Player.Shutdown();
+        Check(!Player.IsInitialized(), "audio player stops and releases its device");
     }
 
     void TestUILayout()

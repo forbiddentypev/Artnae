@@ -1,6 +1,8 @@
 #pragma once
 
 #include <memory>
+#include <cstddef>
+#include <span>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -15,6 +17,8 @@ namespace Artnae::Audio
         std::vector<float> Samples;
         [[nodiscard]] static std::shared_ptr<const AudioClip> Create(std::vector<float> Samples,
             std::string& ErrorMessage);
+        [[nodiscard]] static std::shared_ptr<const AudioClip> DecodeWav(
+            std::span<const std::byte> Data, std::string& ErrorMessage);
     };
 
     class AudioPlayer
