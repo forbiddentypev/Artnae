@@ -305,6 +305,25 @@ namespace Artnae::Physics
         return true;
     }
 
+    bool PhysicsWorld::GetLinearVelocity(RigidBodyId BodyId, Math::Vector3& Velocity,
+        std::string& ErrorMessage) const
+    {
+        ErrorMessage.clear();
+        if (!IsInitialized())
+        {
+            ErrorMessage = "Physics world is not initialized.";
+            return false;
+        }
+        const auto It = Impl->Bodies.find(BodyId);
+        if (It == Impl->Bodies.end())
+        {
+            ErrorMessage = "Rigid body identifier was not found.";
+            return false;
+        }
+        Velocity = FromBullet(It->second->Body->getLinearVelocity());
+        return true;
+    }
+
     bool PhysicsWorld::ApplyCentralForce(
         RigidBodyId BodyId,
         Math::Vector3 Force,
@@ -333,6 +352,36 @@ namespace Artnae::Physics
             return false;
         }
         It->second->Body->applyCentralForce(ToBullet(Force));
+        It->second->Body->activate(true);
+        return true;
+    }
+
+    bool PhysicsWorld::ApplyTorque(RigidBodyId BodyId, Math::Vector3 Torque,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        if (!IsInitialized())
+        {
+            ErrorMessage = "Physics world is not initialized.";
+            return false;
+        }
+        if (!IsFinite(Torque))
+        {
+            ErrorMessage = "Rigid body torque must be finite.";
+            return false;
+        }
+        const auto It = Impl->Bodies.find(BodyId);
+        if (It == Impl->Bodies.end())
+        {
+            ErrorMessage = "Rigid body identifier was not found.";
+            return false;
+        }
+        if (It->second->Body->getInvMass() == btScalar(0.0))
+        {
+            ErrorMessage = "Torque cannot be applied to a static rigid body.";
+            return false;
+        }
+        It->second->Body->applyTorque(ToBullet(Torque));
         It->second->Body->activate(true);
         return true;
     }

@@ -38,7 +38,11 @@ namespace Artnae::Physics
             std::string& ErrorMessage) const;
         [[nodiscard]] bool SetLinearVelocity(RigidBodyId BodyId, Math::Vector3 Velocity,
             std::string& ErrorMessage);
+        [[nodiscard]] bool GetLinearVelocity(RigidBodyId BodyId, Math::Vector3& Velocity,
+            std::string& ErrorMessage) const;
         [[nodiscard]] bool ApplyCentralForce(RigidBodyId BodyId, Math::Vector3 Force,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool ApplyTorque(RigidBodyId BodyId, Math::Vector3 Torque,
             std::string& ErrorMessage);
 
     private:

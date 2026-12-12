@@ -5,6 +5,7 @@
 #include <Artnae/Editor/PropertyInspector.hpp>
 #include <Artnae/Math/Functions.hpp>
 #include <Artnae/Physics/PhysicsWorld.hpp>
+#include <Artnae/Physics/VehicleDynamics.hpp>
 #include <Artnae/Platform/Window.hpp>
 #include <Artnae/Platform/ActionMap.hpp>
 #include <Artnae/Platform/InputState.hpp>
@@ -218,6 +219,37 @@ namespace
             "physics world destroys known bodies exactly once");
         World.Shutdown();
         Check(!World.IsInitialized(), "physics world shuts down cleanly");
+    }
+
+    void TestVehicleDynamics()
+    {
+        Artnae::Physics::PhysicsWorld World;
+        Artnae::Physics::PhysicsWorldDescription WorldDescription;
+        WorldDescription.Gravity = {};
+        std::string ErrorMessage;
+        Check(World.Initialize(WorldDescription, ErrorMessage), "vehicle test initializes physics");
+        Artnae::Physics::RigidBodyId VehicleBody = 0;
+        Check(World.CreateRigidBody({}, VehicleBody, ErrorMessage), "vehicle test creates a body");
+        Artnae::Physics::VehicleDynamics Vehicle;
+        Check(Vehicle.Apply(World, VehicleBody, {1.0F, 0.0F, 0.0F}, 1.0 / 60.0, ErrorMessage),
+            "vehicle dynamics applies throttle force to its body");
+        (void)World.Step(1.0 / 60.0, ErrorMessage);
+        Artnae::Math::Vector3 Velocity;
+        Check(World.GetLinearVelocity(VehicleBody, Velocity, ErrorMessage) && Velocity.Z < 0.0F,
+            "vehicle throttle accelerates along the body's forward direction");
+        Check(Vehicle.Apply(World, VehicleBody, {0.0F, 0.0F, 1.0F}, 1.0 / 60.0, ErrorMessage),
+            "vehicle dynamics applies steering torque while moving");
+        (void)World.Step(1.0 / 60.0, ErrorMessage);
+        Artnae::Physics::RigidBodyTransform Transform;
+        Check(World.GetTransform(VehicleBody, Transform, ErrorMessage) &&
+                (std::abs(Transform.Rotation.Y) > 0.0F || std::abs(Transform.Rotation.W) < 1.0F),
+            "vehicle steering changes the rigid body orientation");
+        Artnae::Physics::VehicleDescription InvalidDescription;
+        InvalidDescription.MaximumSteeringAngleRadians = 2.0F;
+        Check(!Artnae::Physics::VehicleDynamics(InvalidDescription).Apply(
+                World, VehicleBody, {}, 1.0 / 60.0, ErrorMessage) && !ErrorMessage.empty(),
+            "vehicle dynamics rejects invalid configuration");
+        World.Shutdown();
     }
 
     void TestReflectionRegistry()
@@ -799,6 +831,7 @@ int main()
     TestFixedStepScheduler();
     TestFixedStepValidation();
     TestPhysicsWorld();
+    TestVehicleDynamics();
     TestReflectionRegistry();
     TestSceneHierarchy();
     TestResourceManager();
