@@ -7,3 +7,9 @@
 [submodule "External/Bullet"]
 	path = External/Bullet
 	url = https://github.com/bulletphysics/bullet3.git
+[submodule "External/stb"]
+	path = External/stb
+	url = https://github.com/nothings/stb.git
+[submodule "External/Assimp"]
+	path = External/Assimp
+	url = https://github.com/assimp/assimp.git

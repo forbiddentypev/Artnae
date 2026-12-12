@@ -409,10 +409,32 @@ namespace
             Output.write(reinterpret_cast<const char*>(Pixels), sizeof(Pixels));
         }
         {
+            constexpr std::array<unsigned char, 68> Png{
+                0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+                0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+                0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+                0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+                0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41, 0x54,
+                0x78, 0x9c, 0x63, 0x60, 0x00, 0x02, 0x00, 0x00,
+                0x05, 0x00, 0x01, 0xa5, 0xf6, 0x45, 0x40,
+                0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44,
+                0xae, 0x42, 0x60, 0x82};
+            std::ofstream Output(Root / "assets" / "tiny.png", std::ios::binary);
+            Output.write(reinterpret_cast<const char*>(Png.data()),
+                static_cast<std::streamsize>(Png.size()));
+        }
+        {
             std::ofstream Output(Root / "assets" / "quad.obj", std::ios::binary);
             Output << "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n"
                       "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
                       "f -4/1 -3/2 -2/3 -1/4\n";
+        }
+        {
+            std::ofstream Output(Root / "assets" / "triangle.ply", std::ios::binary);
+            Output << "ply\nformat ascii 1.0\n"
+                      "element vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
+                      "element face 1\nproperty list uchar int vertex_indices\n"
+                      "end_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n";
         }
 
         Artnae::Resources::ResourceManager Resources;
@@ -435,12 +457,18 @@ namespace
             "resource manager decodes binary PPM images to cached RGBA8 data");
         Check(Resources.LoadImage("assets/tiny.ppm", ErrorMessage) == Image,
             "resource manager reuses a live decoded image handle");
+        const auto Png = Resources.LoadImage("assets/tiny.png", ErrorMessage);
+        Check(Png && Png->Width == 1 && Png->Height == 1 && Png->Rgba8Pixels.size() == 4,
+            "resource manager decodes PNG images through the image importer");
         const auto Model = Resources.LoadModel("assets/quad.obj", ErrorMessage);
         Check(Model && Model->Vertices.size() == 4 && Model->Indices.size() == 6 &&
                 Model->Vertices[2].Position.X == 1.0F && Model->Vertices[2].TextureCoordinates[0] == 1.0F,
             "resource manager triangulates OBJ faces with relative indices and texture coordinates");
         Check(Resources.LoadModel("assets/quad.obj", ErrorMessage) == Model,
             "resource manager reuses a live decoded model handle");
+        const auto Ply = Resources.LoadModel("assets/triangle.ply", ErrorMessage);
+        Check(Ply && Ply->Vertices.size() == 3 && Ply->Indices.size() == 3,
+            "resource manager imports non-OBJ triangle meshes");
         Resources.ClearExpired();
         std::filesystem::remove_all(Root, FileError);
     }

@@ -1,5 +1,8 @@
 #include <Artnae/Resources/ResourceManager.hpp>
 
+#include "AssimpModelImporter.hpp"
+#include "StbImageDecoder.hpp"
+
 #include <fstream>
 #include <limits>
 #include <charconv>
@@ -477,9 +480,19 @@ namespace Artnae::Resources
         {
             Image = DecodePpm(*Binary, ErrorMessage);
         }
-        else
+        else if (Binary->Data.size() >= 2 && std::to_integer<unsigned char>(Binary->Data[0]) == 'B' &&
+            std::to_integer<unsigned char>(Binary->Data[1]) == 'M')
         {
             Image = DecodeBmp(*Binary, ErrorMessage);
+            if (!Image)
+            {
+                ErrorMessage.clear();
+                Image = DecodeStbImage(*Binary, ErrorMessage);
+            }
+        }
+        else
+        {
+            Image = DecodeStbImage(*Binary, ErrorMessage);
         }
         if (!Image) return {};
         std::lock_guard Lock(Mutex);
@@ -507,7 +520,9 @@ namespace Artnae::Resources
                 if (auto Model = Existing->second.lock()) return Model;
             }
         }
-        auto Model = DecodeObj(*Binary, ErrorMessage);
+        const std::string Extension = Binary->Path.extension().string();
+        ModelResourceHandle Model = Extension == ".obj" || Extension == ".OBJ"
+            ? DecodeObj(*Binary, ErrorMessage) : ImportAssimpModel(*Binary, ErrorMessage);
         if (!Model) return {};
         std::lock_guard Lock(Mutex);
         if (Root.empty() || !IsWithinRoot(Root, Model->Path))

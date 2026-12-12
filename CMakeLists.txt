@@ -28,6 +28,20 @@ set(INSTALL_CMAKE_FILES OFF CACHE BOOL "Do not install Bullet CMake files separa
 set(USE_GRAPHICAL_BENCHMARK OFF CACHE BOOL "Disable Bullet graphical benchmarks")
 add_subdirectory(External/Bullet EXCLUDE_FROM_ALL)
 
+set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "Disable Assimp's upstream tests")
+set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "Disable Assimp command-line tools")
+set(ASSIMP_BUILD_SAMPLES OFF CACHE BOOL "Disable Assimp samples")
+set(ASSIMP_BUILD_USE_CCACHE OFF CACHE BOOL "Build Assimp directly without ccache" FORCE)
+set(ASSIMP_INSTALL OFF CACHE BOOL "Do not install Assimp separately from Artnae")
+set(ASSIMP_NO_EXPORT ON CACHE BOOL "Disable unused model exporters")
+set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "Build only selected model importers")
+set(ASSIMP_BUILD_OBJ_IMPORTER ON CACHE BOOL "Enable OBJ importing")
+set(ASSIMP_BUILD_FBX_IMPORTER ON CACHE BOOL "Enable FBX importing")
+set(ASSIMP_BUILD_GLTF_IMPORTER ON CACHE BOOL "Enable glTF importing")
+set(ASSIMP_BUILD_PLY_IMPORTER ON CACHE BOOL "Enable PLY importing")
+set(ASSIMP_BUILD_STL_IMPORTER ON CACHE BOOL "Enable STL importing")
+add_subdirectory(External/Assimp EXCLUDE_FROM_ALL)
+
 set(SDL_SHARED OFF CACHE BOOL "Build SDL3 as a shared library")
 set(SDL_STATIC ON CACHE BOOL "Build SDL3 as a static library")
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "Build the SDL3 test support library")
@@ -62,6 +76,8 @@ add_library(Artnae STATIC
     src/Renderer/Camera.cpp
     src/Renderer/SceneRenderer.cpp
     src/Resources/ResourceManager.cpp
+    src/Resources/AssimpModelImporter.cpp
+    src/Resources/StbImageDecoder.cpp
     src/Scene/Scene.cpp
     src/Script/TypeRegistry.cpp
     src/Time/FixedStepScheduler.cpp
@@ -83,9 +99,10 @@ target_include_directories(Artnae
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(Artnae PRIVATE SDL3::SDL3 glm::glm-header-only BulletDynamics BulletCollision LinearMath)
+target_link_libraries(Artnae PRIVATE SDL3::SDL3 glm::glm-header-only BulletDynamics BulletCollision LinearMath assimp)
 target_include_directories(Artnae SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/External/GLM)
 target_include_directories(Artnae SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/External/Bullet/src)
+target_include_directories(Artnae SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/External/stb)
 
 if(MSVC)
     target_compile_options(Artnae PRIVATE /W4 /permissive-)
