@@ -6,7 +6,7 @@ Artnae is a framework, not a complete game engine. Vehicle handling, race rules,
 
 ## Project status
 
-**Early foundation (0.8.0).** Artnae provides a C++20 library with SDL3 windowing and input, application lifecycle and timing, framework-owned math, an OpenGL renderer, a Bullet rigid-body world, a type/property/enum reflection registry with metadata attributes, and a lightweight hierarchical scene model. Scene objects support local transforms, cycle-checked parenting, world transforms, and subtree removal. Resource loading, audio, animation, UI, and editor tools remain in progress.
+**Early foundation (0.9.0).** Artnae provides a C++20 library with SDL3 windowing and input, application lifecycle and timing, framework-owned math, an OpenGL renderer, a Bullet rigid-body world, a type/property/enum reflection registry with metadata attributes, a lightweight hierarchical scene model, and rooted binary resource loading with shared handles and a weak cache. Scene objects support local transforms, cycle-checked parenting, world transforms, and subtree removal. Audio, animation, image/model decoding, UI, and editor tools remain in progress.
 
 ## Design direction
 

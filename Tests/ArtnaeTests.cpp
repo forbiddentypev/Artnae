@@ -3,6 +3,7 @@
 #include <Artnae/Math/Functions.hpp>
 #include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Platform/Window.hpp>
+#include <Artnae/Resources/ResourceManager.hpp>
 #include <Artnae/Script/TypeRegistry.hpp>
 #include <Artnae/Scene/Scene.hpp>
 #include <Artnae/Time/FixedStepScheduler.hpp>
@@ -13,6 +14,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <any>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -320,6 +323,36 @@ namespace
             "scene rejects invalid transform rotations");
     }
 
+    void TestResourceManager()
+    {
+        const auto Root = std::filesystem::temp_directory_path() / "ArtnaeResourceManagerTests";
+        std::error_code FileError;
+        std::filesystem::remove_all(Root, FileError);
+        std::filesystem::create_directories(Root / "assets", FileError);
+        Check(!FileError, "resource test creates a temporary asset directory");
+        {
+            std::ofstream Output(Root / "assets" / "data.bin", std::ios::binary);
+            const char Payload[] = {'A', '\0', 'B'};
+            Output.write(Payload, sizeof(Payload));
+        }
+
+        Artnae::Resources::ResourceManager Resources;
+        std::string ErrorMessage;
+        Check(Resources.SetRoot(Root, ErrorMessage), "resource manager accepts an existing root directory");
+        const auto Loaded = Resources.LoadBinary("assets/data.bin", ErrorMessage);
+        Check(Loaded && Loaded->Data.size() == 3 && Loaded->Data[0] == std::byte{'A'} &&
+                Loaded->Data[1] == std::byte{0} && Loaded->Data[2] == std::byte{'B'},
+            "resource manager reads binary files without changing their contents");
+        Check(Resources.LoadBinary("assets/data.bin", ErrorMessage) == Loaded,
+            "resource manager reuses a live cached resource handle");
+        Check(!Resources.LoadBinary("../outside.bin", ErrorMessage) && !ErrorMessage.empty(),
+            "resource manager rejects paths outside its root");
+        Check(!Resources.LoadBinary("missing.bin", ErrorMessage) && !ErrorMessage.empty(),
+            "resource manager reports missing files");
+        Resources.ClearExpired();
+        std::filesystem::remove_all(Root, FileError);
+    }
+
     void TestApplicationRunner()
     {
         Artnae::Platform::Window Window;
@@ -587,6 +620,7 @@ int main()
     TestPhysicsWorld();
     TestReflectionRegistry();
     TestSceneHierarchy();
+    TestResourceManager();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();
