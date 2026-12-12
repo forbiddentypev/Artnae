@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.20.0 LANGUAGES C CXX)
+project(Artnae VERSION 0.21.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(ARTNAE_BUILD_TESTS_DEFAULT ON)
@@ -58,6 +58,7 @@ add_library(Artnae STATIC
     src/Platform/Window.cpp
     src/Renderer/OpenGLRenderer.cpp
     src/Renderer/Camera.cpp
+    src/Renderer/SceneRenderer.cpp
     src/Resources/ResourceManager.cpp
     src/Scene/Scene.cpp
     src/Script/TypeRegistry.cpp

@@ -1,6 +1,8 @@
 #include <Artnae/Platform/Window.hpp>
 #include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Renderer/OpenGLRenderer.hpp>
+#include <Artnae/Renderer/SceneRenderer.hpp>
+#include <Artnae/Scene/Scene.hpp>
 
 #include <array>
 #include <cstddef>
@@ -71,6 +73,18 @@ int main()
     {
         return 13;
     }
+    Artnae::Scene::Scene Scene;
+    Artnae::Scene::SceneObjectDescription SceneObject;
+    SceneObject.Name = "RenderableObject";
+    SceneObject.Transform.Position = {0.1F, 0.0F, 0.0F};
+    Artnae::Scene::SceneObjectId SceneObjectId = 0;
+    Artnae::Renderer::SceneRenderable Renderable;
+    if (!Scene.CreateObject(SceneObject, SceneObjectId, ErrorMessage)) return 14;
+    Renderable.Object = SceneObjectId;
+    Renderable.Mesh = Mesh;
+    Artnae::Renderer::SceneRenderer SceneSubmission;
+    const std::array<Artnae::Renderer::SceneRenderable, 1> Renderables{Renderable};
+    if (!SceneSubmission.Draw(MovedRenderer, Scene, Renderables, ErrorMessage)) return 15;
     const std::array<std::byte, 4> Texel{std::byte{255}, std::byte{128}, std::byte{64}, std::byte{255}};
     Artnae::Renderer::TextureId Texture = 0;
     Artnae::Renderer::TextureId InvalidTexture = 0;
