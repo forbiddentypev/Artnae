@@ -3,6 +3,7 @@
 #include <Artnae/Math/Functions.hpp>
 #include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Platform/Window.hpp>
+#include <Artnae/Renderer/Camera.hpp>
 #include <Artnae/Resources/ResourceManager.hpp>
 #include <Artnae/Script/TypeRegistry.hpp>
 #include <Artnae/Scene/Scene.hpp>
@@ -353,6 +354,20 @@ namespace
         std::filesystem::remove_all(Root, FileError);
     }
 
+    void TestPerspectiveCamera()
+    {
+        Artnae::Renderer::PerspectiveCamera Camera;
+        Artnae::Math::Matrix4 ViewProjection;
+        std::string ErrorMessage;
+        Check(Camera.GetViewProjection(ViewProjection, ErrorMessage) && ErrorMessage.empty(),
+            "perspective camera builds a view-projection matrix");
+        Check(std::isfinite(ViewProjection.At(0, 0)) && ViewProjection.At(3, 2) < 0.0F,
+            "perspective camera returns a finite OpenGL projection");
+        Camera.AspectRatio = 0.0F;
+        Check(!Camera.GetViewProjection(ViewProjection, ErrorMessage) && !ErrorMessage.empty(),
+            "perspective camera rejects invalid projection settings");
+    }
+
     void TestApplicationRunner()
     {
         Artnae::Platform::Window Window;
@@ -621,6 +636,7 @@ int main()
     TestReflectionRegistry();
     TestSceneHierarchy();
     TestResourceManager();
+    TestPerspectiveCamera();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();
