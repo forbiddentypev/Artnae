@@ -1,6 +1,7 @@
 #include <Artnae/Core/Application.hpp>
 #include <Artnae/Audio/AudioPlayer.hpp>
 #include <Artnae/Animation/TransformClip.hpp>
+#include <Artnae/Animation/TransformPlayer.hpp>
 #include <Artnae/Core/ApplicationRunner.hpp>
 #include <Artnae/Editor/PropertyInspector.hpp>
 #include <Artnae/Math/Functions.hpp>
@@ -498,6 +499,26 @@ namespace
             "transform clip clamps time when not looping");
         Check(!Clip.SetKeyframes({{1.0, First}, {1.0, Last}}, ErrorMessage) && !ErrorMessage.empty(),
             "transform clip rejects duplicate keyframe times");
+
+        Artnae::Scene::Scene Scene;
+        Artnae::Scene::SceneObjectId Object = 0;
+        Artnae::Scene::SceneObjectDescription ObjectDescription;
+        ObjectDescription.Name = "Animated object";
+        Check(Scene.CreateObject(ObjectDescription, Object, ErrorMessage),
+            "animation test creates a scene object");
+        auto SharedClip = std::make_shared<Artnae::Animation::TransformClip>(Clip);
+        Artnae::Animation::TransformPlayer Player;
+        Check(Player.Play(SharedClip, Object, false, Scene, ErrorMessage),
+            "transform player starts a clip on an existing object");
+        Check(Player.Update(Scene, 0.5, ErrorMessage) && Player.IsPlaying(),
+            "transform player advances an active clip");
+        Artnae::Scene::SceneObjectDescriptor ObjectState;
+        Check(Scene.GetObject(Object, ObjectState) && ObjectState.Transform.Position.X == 2.5F,
+            "transform player applies sampled transforms to scene objects");
+        Check(Player.Update(Scene, 2.0, ErrorMessage) && !Player.IsPlaying(),
+            "non-looping transform player applies its final pose and stops");
+        Check(Scene.GetObject(Object, ObjectState) && ObjectState.Transform.Position.X == 10.0F,
+            "transform player preserves the final clip pose after completion");
     }
 
     void TestAudioClip()
