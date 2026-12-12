@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.11.0 LANGUAGES C CXX)
+project(Artnae VERSION 0.12.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(ARTNAE_BUILD_TESTS_DEFAULT ON)
@@ -45,6 +45,7 @@ set(SDL_X11_XTEST OFF CACHE BOOL "Build SDL3 without XTest integration")
 add_subdirectory(External/SDL3 EXCLUDE_FROM_ALL)
 
 add_library(Artnae STATIC
+    src/Animation/TransformClip.cpp
     src/Core/ApplicationRunner.cpp
     src/Math/Math.cpp
     src/Physics/PhysicsWorld.cpp

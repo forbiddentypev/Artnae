@@ -1,4 +1,5 @@
 #include <Artnae/Core/Application.hpp>
+#include <Artnae/Animation/TransformClip.hpp>
 #include <Artnae/Core/ApplicationRunner.hpp>
 #include <Artnae/Math/Functions.hpp>
 #include <Artnae/Physics/PhysicsWorld.hpp>
@@ -26,6 +27,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -389,6 +391,29 @@ namespace
             "action map clears named bindings");
     }
 
+    void TestTransformClip()
+    {
+        Artnae::Animation::TransformClip Clip;
+        std::string ErrorMessage;
+        Artnae::Scene::SceneTransform First;
+        Artnae::Scene::SceneTransform Last;
+        Last.Position = {10.0F, 0.0F, 0.0F};
+        Last.Scale = {3.0F, 3.0F, 3.0F};
+        const std::vector<Artnae::Animation::TransformKeyframe> Keys{{0.0, First}, {2.0, Last}};
+        Check(Clip.SetKeyframes(Keys, ErrorMessage) && Clip.GetDuration() == 2.0,
+            "transform clip accepts ordered keyframes and reports duration");
+        Artnae::Scene::SceneTransform Sample;
+        Check(Clip.Sample(1.0, false, Sample, ErrorMessage) && Sample.Position.X == 5.0F &&
+                Sample.Scale.X == 2.0F,
+            "transform clip interpolates position and scale");
+        Check(Clip.Sample(2.5, true, Sample, ErrorMessage) && Sample.Position.X == 2.5F,
+            "transform clip wraps time when looping");
+        Check(Clip.Sample(3.0, false, Sample, ErrorMessage) && Sample.Position.X == 10.0F,
+            "transform clip clamps time when not looping");
+        Check(!Clip.SetKeyframes({{1.0, First}, {1.0, Last}}, ErrorMessage) && !ErrorMessage.empty(),
+            "transform clip rejects duplicate keyframe times");
+    }
+
     void TestApplicationRunner()
     {
         Artnae::Platform::Window Window;
@@ -659,6 +684,7 @@ int main()
     TestResourceManager();
     TestPerspectiveCamera();
     TestActionMap();
+    TestTransformClip();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();
