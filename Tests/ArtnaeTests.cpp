@@ -2,6 +2,7 @@
 #include <Artnae/Audio/AudioPlayer.hpp>
 #include <Artnae/Animation/TransformClip.hpp>
 #include <Artnae/Core/ApplicationRunner.hpp>
+#include <Artnae/Editor/PropertyInspector.hpp>
 #include <Artnae/Math/Functions.hpp>
 #include <Artnae/Physics/PhysicsWorld.hpp>
 #include <Artnae/Platform/Window.hpp>
@@ -268,6 +269,16 @@ namespace
         Check(Registry.ReadProperty(Handle, "Position", Value, ErrorMessage) &&
                 std::any_cast<Artnae::Math::Vector3>(&Value) != nullptr,
             "reflection reads Artnae-owned structured values");
+
+        Artnae::Editor::PropertyInspector Inspector(Registry);
+        Check(Inspector.Inspect(Handle, ErrorMessage) && Inspector.GetRows().size() == 3,
+            "editor inspector builds property rows from reflected object metadata");
+        Check(Inspector.SetValue("Speed", std::any(4.0F), ErrorMessage) &&
+                std::any_cast<float>(Inspector.GetRows()[1].Value) == 4.0F,
+            "editor inspector writes and refreshes reflected property values");
+        Inspector.Clear();
+        Check(Inspector.GetRows().empty() && !Inspector.SetValue("Speed", std::any(1.0F), ErrorMessage),
+            "editor inspector clears its selected object safely");
 
         Artnae::Script::TypeDescriptor Descriptor;
         Check(Registry.FindType(Type, Descriptor) && Descriptor.Name == "Artnae.Tests.ReflectedSettings" &&
