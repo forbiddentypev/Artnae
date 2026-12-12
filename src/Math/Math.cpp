@@ -182,6 +182,20 @@ namespace Artnae::Math
         return FromGlm(glm::perspectiveRH_NO(VerticalFovRadians, AspectRatio, NearPlane, FarPlane));
     }
 
+    Matrix4 CreateOrthographic(float Width, float Height)
+    {
+        if (!std::isfinite(Width) || !std::isfinite(Height) || Width <= 0.0F || Height <= 0.0F)
+        {
+            throw std::invalid_argument("Orthographic viewport dimensions must be finite and positive.");
+        }
+        Matrix4 Result;
+        Result.At(0, 0) = 2.0F / Width;
+        Result.At(1, 1) = -2.0F / Height;
+        Result.At(0, 3) = -1.0F;
+        Result.At(1, 3) = 1.0F;
+        return Result;
+    }
+
     Matrix4 CreateLookAt(Vector3 Eye, Vector3 Target, Vector3 Up)
     {
         const Vector3 Direction = Subtract(Target, Eye);

@@ -24,6 +24,7 @@ namespace Artnae::Math
     [[nodiscard]] Matrix4 CreateTransform(Vector3 Translation, Quaternion Rotation, Vector3 Scale);
     [[nodiscard]] Matrix4 CreatePerspective(float VerticalFovRadians, float AspectRatio,
         float NearPlane, float FarPlane);
+    [[nodiscard]] Matrix4 CreateOrthographic(float Width, float Height);
     [[nodiscard]] Matrix4 CreateLookAt(Vector3 Eye, Vector3 Target, Vector3 Up);
     [[nodiscard]] Vector3 TransformPoint(const Matrix4& Transform, Vector3 Point);
 }

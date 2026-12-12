@@ -516,6 +516,11 @@ namespace Artnae::Renderer
         this->ViewProjection = ViewProjection;
     }
 
+    const Math::Matrix4& OpenGLRenderer::GetViewProjection() const noexcept
+    {
+        return ViewProjection;
+    }
+
     bool OpenGLRenderer::Clear(Color ClearColor, std::string& ErrorMessage)
     {
         ErrorMessage.clear();

@@ -63,6 +63,7 @@ namespace Artnae::Renderer
         [[nodiscard]] std::string GetVersionString() const;
         [[nodiscard]] bool SetSwapInterval(int Interval, std::string& ErrorMessage);
         void SetViewProjection(const Math::Matrix4& ViewProjection) noexcept;
+        [[nodiscard]] const Math::Matrix4& GetViewProjection() const noexcept;
         [[nodiscard]] bool Clear(Color ClearColor, std::string& ErrorMessage);
         [[nodiscard]] bool DrawTriangles(std::span<const Vertex> Vertices,
             const Math::Matrix4& ModelTransform, std::string& ErrorMessage);
