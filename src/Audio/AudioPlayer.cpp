@@ -340,6 +340,17 @@ namespace Artnae::Audio
         return true;
     }
 
+    bool AudioPlayer::SetListenerRight(Math::Vector3 Right) noexcept
+    {
+        if (!std::isfinite(Right.X) || !std::isfinite(Right.Y) || !std::isfinite(Right.Z)) return false;
+        const float Length = Math::Length(Right);
+        if (!std::isfinite(Length) || Length <= 1.0e-6F) return false;
+        Right = Math::Multiply(Right, 1.0F / Length);
+        std::lock_guard Lock(Mutex);
+        ListenerRight = Right;
+        return true;
+    }
+
     void AudioPlayer::Stop() noexcept
     {
         std::lock_guard Lock(Mutex);
@@ -366,7 +377,8 @@ namespace Artnae::Audio
                 const Math::Vector3 Relative = Math::Subtract(Voice.Position, Player.ListenerPosition);
                 const float Distance = Math::Length(Relative);
                 if (!std::isfinite(Distance)) continue;
-                const float Pan = Distance > 1.0e-6F ? std::clamp(Relative.X / Distance, -1.0F, 1.0F) : 0.0F;
+                const float Pan = Distance > 1.0e-6F
+                    ? std::clamp(Math::Dot(Relative, Player.ListenerRight) / Distance, -1.0F, 1.0F) : 0.0F;
                 const float Attenuation = Voice.Volume / (1.0F + 0.1F * Distance);
                 const float LeftGain = Attenuation * std::sqrt(1.0F - Pan);
                 const float RightGain = Attenuation * std::sqrt(1.0F + Pan);

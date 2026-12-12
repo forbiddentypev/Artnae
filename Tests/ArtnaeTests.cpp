@@ -563,7 +563,8 @@ namespace
             "audio player initializes a device and starts a PCM clip");
         Artnae::Audio::PlaybackId FirstVoice = 0;
         Artnae::Audio::PlaybackId SecondVoice = 0;
-        Check(Player.SetListenerPosition({}) &&
+        Check(Player.SetListenerPosition({}) && Player.SetListenerRight({0.0F, 0.0F, 2.0F}) &&
+                !Player.SetListenerRight({}) &&
                 Player.PlayVoice(Clip, true, 0.7F, {-2.0F, 0.0F, 0.0F}, FirstVoice, ErrorMessage) &&
                 Player.PlayVoice(Clip, false, 0.4F, {3.0F, 0.0F, 0.0F}, SecondVoice, ErrorMessage) &&
                 FirstVoice != SecondVoice && Player.SetVoicePosition(FirstVoice, {-1.0F, 0.0F, 0.0F}),

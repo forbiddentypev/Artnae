@@ -44,6 +44,7 @@ namespace Artnae::Audio
         [[nodiscard]] bool StopVoice(PlaybackId Id) noexcept;
         [[nodiscard]] bool SetVoicePosition(PlaybackId Id, Math::Vector3 Position) noexcept;
         [[nodiscard]] bool SetListenerPosition(Math::Vector3 Position) noexcept;
+        [[nodiscard]] bool SetListenerRight(Math::Vector3 Right) noexcept;
         void Stop() noexcept;
 
     private:
@@ -63,6 +64,7 @@ namespace Artnae::Audio
         };
         std::vector<Voice> Voices;
         Math::Vector3 ListenerPosition{};
+        Math::Vector3 ListenerRight{1.0F, 0.0F, 0.0F};
         PlaybackId NextPlaybackId = 1;
         bool Initialized = false;
     };
