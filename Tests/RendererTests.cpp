@@ -59,10 +59,26 @@ int main()
     {
         return 9;
     }
+    Artnae::Resources::ModelResource ImportedModel;
+    ImportedModel.Vertices = {
+        {{-0.5F, -0.5F, 0.0F}, {0.0F, 0.0F}},
+        {{0.5F, -0.5F, 0.0F}, {1.0F, 0.0F}},
+        {{0.0F, 0.5F, 0.0F}, {0.5F, 1.0F}}};
+    ImportedModel.Indices = {0, 1, 2};
+    Artnae::Renderer::MeshId ImportedMesh = 0;
+    if (!MovedRenderer.CreateMesh(ImportedModel, ImportedMesh, ErrorMessage) ||
+        !MovedRenderer.DestroyMesh(ImportedMesh))
+    {
+        return 13;
+    }
     const std::array<std::byte, 4> Texel{std::byte{255}, std::byte{128}, std::byte{64}, std::byte{255}};
     Artnae::Renderer::TextureId Texture = 0;
     Artnae::Renderer::TextureId InvalidTexture = 0;
-    if (!MovedRenderer.CreateTexture({1, 1, Texel}, Texture, ErrorMessage) || Texture == 0 ||
+    Artnae::Resources::ImageResource ImportedImage;
+    ImportedImage.Width = 1;
+    ImportedImage.Height = 1;
+    ImportedImage.Rgba8Pixels.assign(Texel.begin(), Texel.end());
+    if (!MovedRenderer.CreateTexture(ImportedImage, Texture, ErrorMessage) || Texture == 0 ||
         !MovedRenderer.DrawMesh(Mesh, Artnae::Math::Matrix4{}, Texture, ErrorMessage) ||
         MovedRenderer.DrawMesh(Mesh, Artnae::Math::Matrix4{}, Texture + 1, ErrorMessage) ||
         ErrorMessage.empty() ||

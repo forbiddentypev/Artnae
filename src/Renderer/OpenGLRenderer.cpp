@@ -676,6 +676,21 @@ namespace Artnae::Renderer
         return true;
     }
 
+    bool OpenGLRenderer::CreateMesh(const Resources::ModelResource& Model, MeshId& Id,
+        std::string& ErrorMessage)
+    {
+        std::vector<Vertex> Vertices;
+        Vertices.reserve(Model.Vertices.size());
+        for (const auto& Source : Model.Vertices)
+        {
+            Vertex Destination;
+            Destination.Position = Source.Position;
+            Destination.TextureCoordinates = Source.TextureCoordinates;
+            Vertices.push_back(Destination);
+        }
+        return CreateMesh({Vertices, Model.Indices}, Id, ErrorMessage);
+    }
+
     bool OpenGLRenderer::DestroyMesh(MeshId Id) noexcept
     {
         if (!IsInitialized() || Id == 0)
@@ -758,6 +773,12 @@ namespace Artnae::Renderer
         }
         Id = NewId;
         return true;
+    }
+
+    bool OpenGLRenderer::CreateTexture(const Resources::ImageResource& Image, TextureId& Id,
+        std::string& ErrorMessage)
+    {
+        return CreateTexture({Image.Width, Image.Height, Image.Rgba8Pixels}, Id, ErrorMessage);
     }
 
     bool OpenGLRenderer::DestroyTexture(TextureId Id) noexcept

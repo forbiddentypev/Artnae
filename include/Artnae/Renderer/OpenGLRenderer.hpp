@@ -10,6 +10,7 @@
 #include <Artnae/Platform/Window.hpp>
 #include <Artnae/Renderer/Color.hpp>
 #include <Artnae/Renderer/Vertex.hpp>
+#include <Artnae/Resources/ResourceManager.hpp>
 
 namespace Artnae::Renderer
 {
@@ -67,10 +68,14 @@ namespace Artnae::Renderer
             const Math::Matrix4& ModelTransform, std::string& ErrorMessage);
         [[nodiscard]] bool CreateMesh(const MeshDescription& Description, MeshId& Id,
             std::string& ErrorMessage);
+        [[nodiscard]] bool CreateMesh(const Resources::ModelResource& Model, MeshId& Id,
+            std::string& ErrorMessage);
         [[nodiscard]] bool DestroyMesh(MeshId Id) noexcept;
         [[nodiscard]] bool DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
             std::string& ErrorMessage, Color MaterialTint = {});
         [[nodiscard]] bool CreateTexture(const TextureDescription& Description, TextureId& Id,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool CreateTexture(const Resources::ImageResource& Image, TextureId& Id,
             std::string& ErrorMessage);
         [[nodiscard]] bool DestroyTexture(TextureId Id) noexcept;
         [[nodiscard]] bool DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
