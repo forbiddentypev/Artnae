@@ -13,12 +13,15 @@
 #include <Artnae/Scene/Scene.hpp>
 #include <Artnae/Time/FixedStepScheduler.hpp>
 #include <Artnae/Time/FrameTimer.hpp>
+#include <Artnae/UI/ButtonInteraction.hpp>
+#include <Artnae/UI/Layout.hpp>
 
 #include <SDL3/SDL.h>
 
 #include <cmath>
 #include <cstdlib>
 #include <any>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -444,6 +447,27 @@ namespace
             "audio player reports playback before initialization");
     }
 
+    void TestUILayout()
+    {
+        const std::array<float, 2> Extents{30.0F, 40.0F};
+        std::vector<Artnae::UI::Rect> Children;
+        std::string ErrorMessage;
+        Check(Artnae::UI::ArrangeStack({10.0F, 20.0F, 100.0F, 60.0F}, Extents,
+                Artnae::UI::StackDirection::Horizontal, 5.0F, 5.0F, Children, ErrorMessage) &&
+                Children.size() == 2 && Children[0].X == 15.0F && Children[1].X == 50.0F &&
+                Children[0].Height == 50.0F,
+            "UI stack layout arranges padded horizontal children deterministically");
+        Check(!Artnae::UI::ArrangeStack({0.0F, 0.0F, 10.0F, 10.0F}, Extents,
+                Artnae::UI::StackDirection::Vertical, 1.0F, 2.0F, Children, ErrorMessage) &&
+                !ErrorMessage.empty(),
+            "UI stack layout rejects children that exceed their bounds");
+        Artnae::Platform::InputState Input;
+        Artnae::UI::ButtonInteraction Button;
+        Button.Update({5.0F, 5.0F, 20.0F, 20.0F}, Input);
+        Check(!Button.IsHovered() && !Button.IsPressed() && !Button.WasClicked(),
+            "UI button interaction begins in a neutral state");
+    }
+
     void TestApplicationRunner()
     {
         Artnae::Platform::Window Window;
@@ -716,6 +740,7 @@ int main()
     TestActionMap();
     TestTransformClip();
     TestAudioClip();
+    TestUILayout();
     TestInvalidWindowDescription();
     TestMultipleWindowLifetimes();
     TestApplicationRunner();

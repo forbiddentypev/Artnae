@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.14.0 LANGUAGES C CXX)
+project(Artnae VERSION 0.15.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(ARTNAE_BUILD_TESTS_DEFAULT ON)
@@ -61,6 +61,8 @@ add_library(Artnae STATIC
     src/Script/TypeRegistry.cpp
     src/Time/FixedStepScheduler.cpp
     src/Time/FrameTimer.cpp
+    src/UI/ButtonInteraction.cpp
+    src/UI/Layout.cpp
 )
 add_library(Artnae::Artnae ALIAS Artnae)
 
