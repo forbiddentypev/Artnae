@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <cstdint>
 #include <span>
 #include <string>
 
@@ -11,6 +12,14 @@
 
 namespace Artnae::Renderer
 {
+    using MeshId = std::uint64_t;
+
+    struct MeshDescription
+    {
+        std::span<const Vertex> Vertices;
+        std::span<const std::uint32_t> Indices;
+    };
+
     enum class OpenGLProfile
     {
         Core,
@@ -47,6 +56,11 @@ namespace Artnae::Renderer
         [[nodiscard]] bool Clear(Color ClearColor, std::string& ErrorMessage);
         [[nodiscard]] bool DrawTriangles(std::span<const Vertex> Vertices,
             const Math::Matrix4& ModelTransform, std::string& ErrorMessage);
+        [[nodiscard]] bool CreateMesh(const MeshDescription& Description, MeshId& Id,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool DestroyMesh(MeshId Id) noexcept;
+        [[nodiscard]] bool DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
+            std::string& ErrorMessage);
         [[nodiscard]] bool Present(std::string& ErrorMessage);
 
     private:

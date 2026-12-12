@@ -3,6 +3,7 @@
 #include <Artnae/Renderer/OpenGLRenderer.hpp>
 
 #include <array>
+#include <cstdint>
 #include <string>
 #include <utility>
 
@@ -47,6 +48,20 @@ int main()
         !MovedRenderer.Present(ErrorMessage))
     {
         return 3;
+    }
+    const std::array<std::uint32_t, 3> Indices{0, 1, 2};
+    Artnae::Renderer::MeshId Mesh = 0;
+    if (!MovedRenderer.CreateMesh({Triangle, Indices}, Mesh, ErrorMessage) || Mesh == 0 ||
+        !MovedRenderer.DrawMesh(Mesh, Artnae::Math::Matrix4{}, ErrorMessage))
+    {
+        return 9;
+    }
+    const std::array<std::uint32_t, 3> InvalidIndices{0, 1, 3};
+    Artnae::Renderer::MeshId InvalidMesh = 0;
+    if (MovedRenderer.CreateMesh({Triangle, InvalidIndices}, InvalidMesh, ErrorMessage) ||
+        ErrorMessage.empty() || !MovedRenderer.DestroyMesh(Mesh) || MovedRenderer.DestroyMesh(Mesh))
+    {
+        return 10;
     }
     const std::array<Artnae::Renderer::Vertex, 2> IncompleteTriangle{};
     if (MovedRenderer.DrawTriangles(IncompleteTriangle, Artnae::Math::Matrix4{}, ErrorMessage) ||

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <limits>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -62,6 +63,7 @@ namespace Artnae::Renderer
             PFNGLGETUNIFORMLOCATIONPROC GetUniformLocation = nullptr;
             PFNGLUNIFORMMATRIX4FVPROC UniformMatrix4fv = nullptr;
             decltype(&glDrawArrays) DrawArrays = nullptr;
+            decltype(&glDrawElements) DrawElements = nullptr;
 
             [[nodiscard]] bool Load(std::string& ErrorMessage)
             {
@@ -97,6 +99,7 @@ namespace Artnae::Renderer
                 ARTNAE_LOAD_GL_FUNCTION(GetUniformLocation, "glGetUniformLocation");
                 ARTNAE_LOAD_GL_FUNCTION(UniformMatrix4fv, "glUniformMatrix4fv");
                 ARTNAE_LOAD_GL_FUNCTION(DrawArrays, "glDrawArrays");
+                ARTNAE_LOAD_GL_FUNCTION(DrawElements, "glDrawElements");
 #undef ARTNAE_LOAD_GL_FUNCTION
                 return true;
             }
@@ -197,6 +200,14 @@ namespace Artnae::Renderer
 
     struct OpenGLRenderer::Implementation
     {
+        struct MeshBuffers
+        {
+            GLuint VertexArray = 0;
+            GLuint VertexBuffer = 0;
+            GLuint IndexBuffer = 0;
+            GLsizei IndexCount = 0;
+        };
+
         ~Implementation() { Release(); }
 
         void Release() noexcept
@@ -211,6 +222,14 @@ namespace Artnae::Renderer
                 {
                     GL.DeleteBuffers(1, &Buffer);
                 }
+                for (auto& [Id, Mesh] : Meshes)
+                {
+                    (void)Id;
+                    if (Mesh.IndexBuffer != 0) GL.DeleteBuffers(1, &Mesh.IndexBuffer);
+                    if (Mesh.VertexBuffer != 0) GL.DeleteBuffers(1, &Mesh.VertexBuffer);
+                    if (Mesh.VertexArray != 0) GL.DeleteVertexArrays(1, &Mesh.VertexArray);
+                }
+                Meshes.clear();
                 if (VertexArray != 0 && GL.DeleteVertexArrays != nullptr)
                 {
                     GL.DeleteVertexArrays(1, &VertexArray);
@@ -234,6 +253,8 @@ namespace Artnae::Renderer
         GLuint VertexArray = 0;
         GLuint Buffer = 0;
         GLint TransformUniform = -1;
+        MeshId NextMeshId = 1;
+        std::unordered_map<MeshId, MeshBuffers> Meshes;
         bool Ready = false;
     };
 
@@ -486,6 +507,121 @@ namespace Artnae::Renderer
         Impl->GL.BufferData(GL_ARRAY_BUFFER,
             static_cast<GLsizeiptr>(Vertices.size_bytes()), Vertices.data(), GL_STREAM_DRAW);
         Impl->GL.DrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(Vertices.size()));
+        return true;
+    }
+
+    bool OpenGLRenderer::CreateMesh(const MeshDescription& Description, MeshId& Id,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        Id = 0;
+        if (!IsInitialized())
+        {
+            ErrorMessage = "OpenGL renderer is not initialized.";
+            return false;
+        }
+        if (Description.Vertices.empty() || Description.Indices.empty() || Description.Indices.size() % 3 != 0 ||
+            Description.Indices.size() > static_cast<std::size_t>(std::numeric_limits<GLsizei>::max()) ||
+            Description.Vertices.size() > static_cast<std::size_t>(std::numeric_limits<GLsizeiptr>::max()) / sizeof(Vertex) ||
+            Description.Indices.size() > static_cast<std::size_t>(std::numeric_limits<GLsizeiptr>::max()) /
+                sizeof(std::uint32_t))
+        {
+            ErrorMessage = "Indexed mesh data must contain vertices, complete triangles, and fit OpenGL limits.";
+            return false;
+        }
+        for (const std::uint32_t Index : Description.Indices)
+        {
+            if (Index >= Description.Vertices.size())
+            {
+                ErrorMessage = "Mesh index refers to a vertex outside the supplied vertex array.";
+                return false;
+            }
+        }
+        if (!SDL_GL_MakeCurrent(Impl->NativeWindow, Impl->Context))
+        {
+            ErrorMessage = SDL_GetError();
+            return false;
+        }
+
+        Implementation::MeshBuffers Mesh;
+        Mesh.IndexCount = static_cast<GLsizei>(Description.Indices.size());
+        Impl->GL.GenVertexArrays(1, &Mesh.VertexArray);
+        Impl->GL.GenBuffers(1, &Mesh.VertexBuffer);
+        Impl->GL.GenBuffers(1, &Mesh.IndexBuffer);
+        if (Mesh.VertexArray == 0 || Mesh.VertexBuffer == 0 || Mesh.IndexBuffer == 0)
+        {
+            if (Mesh.IndexBuffer != 0) Impl->GL.DeleteBuffers(1, &Mesh.IndexBuffer);
+            if (Mesh.VertexBuffer != 0) Impl->GL.DeleteBuffers(1, &Mesh.VertexBuffer);
+            if (Mesh.VertexArray != 0) Impl->GL.DeleteVertexArrays(1, &Mesh.VertexArray);
+            ErrorMessage = "OpenGL could not allocate mesh buffers.";
+            return false;
+        }
+        Impl->GL.BindVertexArray(Mesh.VertexArray);
+        Impl->GL.BindBuffer(GL_ARRAY_BUFFER, Mesh.VertexBuffer);
+        Impl->GL.BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(Description.Vertices.size_bytes()),
+            Description.Vertices.data(), GL_STATIC_DRAW);
+        Impl->GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, Mesh.IndexBuffer);
+        Impl->GL.BufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(Description.Indices.size_bytes()),
+            Description.Indices.data(), GL_STATIC_DRAW);
+        Impl->GL.EnableVertexAttribArray(0);
+        Impl->GL.VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(sizeof(Vertex)),
+            reinterpret_cast<const void*>(offsetof(Vertex, Position)));
+        Impl->GL.EnableVertexAttribArray(1);
+        Impl->GL.VertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(sizeof(Vertex)),
+            reinterpret_cast<const void*>(offsetof(Vertex, Tint)));
+        const MeshId NewId = Impl->NextMeshId++;
+        Impl->Meshes.emplace(NewId, Mesh);
+        Id = NewId;
+        return true;
+    }
+
+    bool OpenGLRenderer::DestroyMesh(MeshId Id) noexcept
+    {
+        if (!IsInitialized() || Id == 0)
+        {
+            return false;
+        }
+        const auto Found = Impl->Meshes.find(Id);
+        if (Found == Impl->Meshes.end())
+        {
+            return false;
+        }
+        if (!SDL_GL_MakeCurrent(Impl->NativeWindow, Impl->Context))
+        {
+            return false;
+        }
+        Impl->GL.DeleteBuffers(1, &Found->second.IndexBuffer);
+        Impl->GL.DeleteBuffers(1, &Found->second.VertexBuffer);
+        Impl->GL.DeleteVertexArrays(1, &Found->second.VertexArray);
+        Impl->Meshes.erase(Found);
+        return true;
+    }
+
+    bool OpenGLRenderer::DrawMesh(MeshId Id, const Math::Matrix4& ModelTransform,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        if (!IsInitialized())
+        {
+            ErrorMessage = "OpenGL renderer is not initialized.";
+            return false;
+        }
+        const auto Found = Impl->Meshes.find(Id);
+        if (Found == Impl->Meshes.end())
+        {
+            ErrorMessage = "Mesh identifier was not found in this renderer.";
+            return false;
+        }
+        if (!SDL_GL_MakeCurrent(Impl->NativeWindow, Impl->Context))
+        {
+            ErrorMessage = SDL_GetError();
+            return false;
+        }
+        const Math::Matrix4 Transform = Math::Multiply(ViewProjection, ModelTransform);
+        Impl->GL.UseProgram(Impl->Program);
+        Impl->GL.UniformMatrix4fv(Impl->TransformUniform, 1, GL_FALSE, Transform.Elements.data());
+        Impl->GL.BindVertexArray(Found->second.VertexArray);
+        Impl->GL.DrawElements(GL_TRIANGLES, Found->second.IndexCount, GL_UNSIGNED_INT, nullptr);
         return true;
     }
 
