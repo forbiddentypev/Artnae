@@ -375,6 +375,12 @@ namespace
             const unsigned char Pixels[] = {255, 0, 0, 0, 255, 0};
             Output.write(reinterpret_cast<const char*>(Pixels), sizeof(Pixels));
         }
+        {
+            std::ofstream Output(Root / "assets" / "quad.obj", std::ios::binary);
+            Output << "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n"
+                      "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+                      "f -4/1 -3/2 -2/3 -1/4\n";
+        }
 
         Artnae::Resources::ResourceManager Resources;
         std::string ErrorMessage;
@@ -396,6 +402,12 @@ namespace
             "resource manager decodes binary PPM images to cached RGBA8 data");
         Check(Resources.LoadImage("assets/tiny.ppm", ErrorMessage) == Image,
             "resource manager reuses a live decoded image handle");
+        const auto Model = Resources.LoadModel("assets/quad.obj", ErrorMessage);
+        Check(Model && Model->Vertices.size() == 4 && Model->Indices.size() == 6 &&
+                Model->Vertices[2].Position.X == 1.0F && Model->Vertices[2].TextureCoordinates[0] == 1.0F,
+            "resource manager triangulates OBJ faces with relative indices and texture coordinates");
+        Check(Resources.LoadModel("assets/quad.obj", ErrorMessage) == Model,
+            "resource manager reuses a live decoded model handle");
         Resources.ClearExpired();
         std::filesystem::remove_all(Root, FileError);
     }

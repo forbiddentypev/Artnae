@@ -3,13 +3,17 @@
 #include <fstream>
 #include <limits>
 #include <charconv>
+#include <cmath>
+#include <sstream>
 #include <string_view>
+#include <unordered_map>
 
 namespace Artnae::Resources
 {
     namespace
     {
         constexpr std::size_t MaximumImagePixels = 64U * 1024U * 1024U;
+        constexpr std::size_t MaximumModelElements = 16U * 1024U * 1024U;
 
         bool IsWithinRoot(const std::filesystem::path& Root, const std::filesystem::path& File)
         {
@@ -192,6 +196,156 @@ namespace Artnae::Resources
             }
             return Image;
         }
+
+        bool ParseFloat(std::string_view Token, float& Value)
+        {
+            const auto [End, Error] = std::from_chars(Token.data(), Token.data() + Token.size(), Value);
+            return Error == std::errc{} && End == Token.data() + Token.size() && std::isfinite(Value);
+        }
+
+        bool ParseObjIndex(std::string_view Token, std::size_t Count, std::uint32_t& Result)
+        {
+            std::int64_t Index = 0;
+            const auto [End, Error] = std::from_chars(Token.data(), Token.data() + Token.size(), Index);
+            if (Error != std::errc{} || End != Token.data() + Token.size() || Index == 0 ||
+                Count > static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max())) return false;
+            const std::int64_t Resolved = Index > 0 ? Index - 1 : static_cast<std::int64_t>(Count) + Index;
+            if (Resolved < 0 || static_cast<std::uint64_t>(Resolved) >= Count ||
+                static_cast<std::uint64_t>(Resolved) >= std::numeric_limits<std::uint32_t>::max()) return false;
+            Result = static_cast<std::uint32_t>(Resolved);
+            return true;
+        }
+
+        ModelResourceHandle DecodeObj(const BinaryResource& Binary, std::string& ErrorMessage)
+        {
+            if (Binary.Data.empty())
+            {
+                ErrorMessage = "OBJ model file is empty.";
+                return {};
+            }
+            std::vector<Math::Vector3> Positions;
+            std::vector<std::array<float, 2>> Uvs;
+            auto Model = std::make_shared<ModelResource>();
+            Model->Path = Binary.Path;
+            const std::string Text(reinterpret_cast<const char*>(Binary.Data.data()), Binary.Data.size());
+            std::istringstream Lines(Text);
+            std::string Line;
+            std::unordered_map<std::uint64_t, std::uint32_t> VertexLookup;
+            const auto GetVertex = [&](std::uint32_t PositionIndex, std::uint32_t UvIndex,
+                bool HasUv, std::uint32_t& Output) -> bool
+            {
+                const std::uint64_t Key = (static_cast<std::uint64_t>(PositionIndex) << 32U) |
+                    (HasUv ? static_cast<std::uint64_t>(UvIndex) : 0xffffffffULL);
+                if (const auto Existing = VertexLookup.find(Key); Existing != VertexLookup.end())
+                {
+                    Output = Existing->second;
+                    return true;
+                }
+                if (Model->Vertices.size() >= MaximumModelElements ||
+                    Model->Vertices.size() >= std::numeric_limits<std::uint32_t>::max()) return false;
+                ModelVertex Vertex;
+                Vertex.Position = Positions[PositionIndex];
+                if (HasUv) Vertex.TextureCoordinates = Uvs[UvIndex];
+                Output = static_cast<std::uint32_t>(Model->Vertices.size());
+                Model->Vertices.push_back(Vertex);
+                VertexLookup.emplace(Key, Output);
+                return true;
+            };
+
+            while (std::getline(Lines, Line))
+            {
+                std::istringstream Fields(Line);
+                std::string Kind;
+                Fields >> Kind;
+                if (Kind.empty() || Kind[0] == '#') continue;
+                if (Kind == "v")
+                {
+                    std::string XToken, YToken, ZToken;
+                    Math::Vector3 Position;
+                    if (!(Fields >> XToken >> YToken >> ZToken) || !ParseFloat(XToken, Position.X) ||
+                        !ParseFloat(YToken, Position.Y) || !ParseFloat(ZToken, Position.Z) ||
+                        Positions.size() >= MaximumModelElements)
+                    {
+                        ErrorMessage = "OBJ contains an invalid or excessive position list.";
+                        return {};
+                    }
+                    Positions.push_back(Position);
+                }
+                else if (Kind == "vt")
+                {
+                    std::string UToken, VToken;
+                    std::array<float, 2> Uv{};
+                    if (!(Fields >> UToken >> VToken) || !ParseFloat(UToken, Uv[0]) ||
+                        !ParseFloat(VToken, Uv[1]) || Uvs.size() >= MaximumModelElements)
+                    {
+                        ErrorMessage = "OBJ contains invalid or excessive texture coordinates.";
+                        return {};
+                    }
+                    Uvs.push_back(Uv);
+                }
+                else if (Kind == "f")
+                {
+                    std::vector<std::uint32_t> Face;
+                    std::string Item;
+                    while (Fields >> Item)
+                    {
+                        if (Item[0] == '#') break;
+                        const std::size_t FirstSlash = Item.find('/');
+                        const std::size_t SecondSlash = FirstSlash == std::string::npos
+                            ? std::string::npos : Item.find('/', FirstSlash + 1);
+                        const std::string_view PositionToken(Item.data(),
+                            FirstSlash == std::string::npos ? Item.size() : FirstSlash);
+                        std::uint32_t PositionIndex = 0;
+                        if (!ParseObjIndex(PositionToken, Positions.size(), PositionIndex))
+                        {
+                            ErrorMessage = "OBJ face references an invalid position index.";
+                            return {};
+                        }
+                        bool HasUv = false;
+                        std::uint32_t UvIndex = 0;
+                        if (FirstSlash != std::string::npos && FirstSlash + 1 < Item.size() &&
+                            (SecondSlash == std::string::npos || SecondSlash > FirstSlash + 1))
+                        {
+                            const std::size_t End = SecondSlash == std::string::npos ? Item.size() : SecondSlash;
+                            if (!ParseObjIndex(std::string_view(Item).substr(FirstSlash + 1,
+                                    End - FirstSlash - 1), Uvs.size(), UvIndex))
+                            {
+                                ErrorMessage = "OBJ face references an invalid texture coordinate index.";
+                                return {};
+                            }
+                            HasUv = true;
+                        }
+                        std::uint32_t VertexIndex = 0;
+                        if (!GetVertex(PositionIndex, UvIndex, HasUv, VertexIndex))
+                        {
+                            ErrorMessage = "OBJ model exceeds supported vertex limits.";
+                            return {};
+                        }
+                        Face.push_back(VertexIndex);
+                    }
+                    const std::size_t FaceIndexCount = Face.size() >= 3 ? (Face.size() - 2) * 3 : 0;
+                    if (Face.size() < 3 || Face.size() > MaximumModelElements ||
+                        FaceIndexCount > MaximumModelElements ||
+                        Model->Indices.size() > MaximumModelElements - FaceIndexCount)
+                    {
+                        ErrorMessage = "OBJ face has too few vertices or exceeds index limits.";
+                        return {};
+                    }
+                    for (std::size_t Index = 1; Index + 1 < Face.size(); ++Index)
+                    {
+                        Model->Indices.push_back(Face[0]);
+                        Model->Indices.push_back(Face[Index]);
+                        Model->Indices.push_back(Face[Index + 1]);
+                    }
+                }
+            }
+            if (Model->Vertices.empty() || Model->Indices.empty())
+            {
+                ErrorMessage = "OBJ model contains no supported indexed faces.";
+                return {};
+            }
+            return Model;
+        }
     }
 
     bool ResourceManager::SetRoot(std::filesystem::path NewRoot, std::string& ErrorMessage)
@@ -208,6 +362,7 @@ namespace Artnae::Resources
         Root = std::move(CanonicalRoot);
         Cache.clear();
         ImageCache.clear();
+        ModelCache.clear();
         return true;
     }
 
@@ -339,6 +494,33 @@ namespace Artnae::Resources
         return Image;
     }
 
+    ModelResourceHandle ResourceManager::LoadModel(std::filesystem::path RelativePath,
+        std::string& ErrorMessage)
+    {
+        auto Binary = LoadBinary(std::move(RelativePath), ErrorMessage);
+        if (!Binary) return {};
+        const std::string Key = Binary->Path.generic_string();
+        {
+            std::lock_guard Lock(Mutex);
+            if (const auto Existing = ModelCache.find(Key); Existing != ModelCache.end())
+            {
+                if (auto Model = Existing->second.lock()) return Model;
+            }
+        }
+        auto Model = DecodeObj(*Binary, ErrorMessage);
+        if (!Model) return {};
+        std::lock_guard Lock(Mutex);
+        if (Root.empty() || !IsWithinRoot(Root, Model->Path))
+        {
+            ErrorMessage = "Resource root changed while the model was decoding.";
+            return {};
+        }
+        auto& Cached = ModelCache[Key];
+        if (auto Existing = Cached.lock()) return Existing;
+        Cached = Model;
+        return Model;
+    }
+
     void ResourceManager::ClearExpired()
     {
         std::lock_guard Lock(Mutex);
@@ -356,6 +538,11 @@ namespace Artnae::Resources
         for (auto Entry = ImageCache.begin(); Entry != ImageCache.end();)
         {
             if (Entry->second.expired()) Entry = ImageCache.erase(Entry);
+            else ++Entry;
+        }
+        for (auto Entry = ModelCache.begin(); Entry != ModelCache.end();)
+        {
+            if (Entry->second.expired()) Entry = ModelCache.erase(Entry);
             else ++Entry;
         }
     }

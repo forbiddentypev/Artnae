@@ -1,8 +1,12 @@
 #pragma once
 
+#include <Artnae/Math/Vector3.hpp>
+
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <array>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -30,6 +34,21 @@ namespace Artnae::Resources
 
     using ImageResourceHandle = std::shared_ptr<const ImageResource>;
 
+    struct ModelVertex
+    {
+        Math::Vector3 Position{};
+        std::array<float, 2> TextureCoordinates{};
+    };
+
+    struct ModelResource
+    {
+        std::filesystem::path Path;
+        std::vector<ModelVertex> Vertices;
+        std::vector<std::uint32_t> Indices;
+    };
+
+    using ModelResourceHandle = std::shared_ptr<const ModelResource>;
+
     class ResourceManager
     {
     public:
@@ -39,6 +58,8 @@ namespace Artnae::Resources
             std::string& ErrorMessage);
         [[nodiscard]] ImageResourceHandle LoadImage(std::filesystem::path RelativePath,
             std::string& ErrorMessage);
+        [[nodiscard]] ModelResourceHandle LoadModel(std::filesystem::path RelativePath,
+            std::string& ErrorMessage);
         void ClearExpired();
 
     private:
@@ -46,5 +67,6 @@ namespace Artnae::Resources
         std::filesystem::path Root;
         std::unordered_map<std::string, std::weak_ptr<const BinaryResource>> Cache;
         std::unordered_map<std::string, std::weak_ptr<const ImageResource>> ImageCache;
+        std::unordered_map<std::string, std::weak_ptr<const ModelResource>> ModelCache;
     };
 }
