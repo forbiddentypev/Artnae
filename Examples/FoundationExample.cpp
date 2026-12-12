@@ -1,0 +1,49 @@
+#include <Artnae/Animation/TransformClip.hpp>
+#include <Artnae/Platform/ActionMap.hpp>
+#include <Artnae/Scene/Scene.hpp>
+
+#include <iostream>
+#include <string>
+#include <vector>
+
+int main()
+{
+    Artnae::Scene::Scene Scene;
+    Artnae::Scene::SceneObjectDescription Description;
+    Description.Name = "AnimatedObject";
+    Artnae::Scene::SceneObjectId ObjectId = 0;
+    std::string ErrorMessage;
+    if (!Scene.CreateObject(Description, ObjectId, ErrorMessage))
+    {
+        std::cerr << ErrorMessage << '\n';
+        return 1;
+    }
+
+    Artnae::Scene::SceneTransform Start;
+    Artnae::Scene::SceneTransform End;
+    End.Position = {5.0F, 0.0F, 0.0F};
+    Artnae::Animation::TransformClip Clip;
+    if (!Clip.SetKeyframes({{0.0, Start}, {1.0, End}}, ErrorMessage))
+    {
+        std::cerr << ErrorMessage << '\n';
+        return 1;
+    }
+    Artnae::Scene::SceneTransform Current;
+    if (!Clip.Sample(0.5, false, Current, ErrorMessage) ||
+        !Scene.SetTransform(ObjectId, Current, ErrorMessage))
+    {
+        std::cerr << ErrorMessage << '\n';
+        return 1;
+    }
+
+    Artnae::Platform::ActionMap Controls;
+    if (!Controls.BindKey("Accelerate", Artnae::Platform::KeyCode::W) ||
+        !Controls.BindGamepadAxis("Steer", Artnae::Platform::GamepadAxis::LeftX))
+    {
+        std::cerr << "Could not configure input actions.\n";
+        return 1;
+    }
+    std::cout << "Scene object " << ObjectId << " sampled at x=" << Current.Position.X
+              << "; actions are ready for application input.\n";
+    return 0;
+}

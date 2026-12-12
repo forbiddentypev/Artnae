@@ -6,7 +6,7 @@ Artnae is a framework, not a complete game engine. Vehicle handling, race rules,
 
 ## Project status
 
-**Early foundation (0.16.0).** Artnae provides a C++20 library with SDL3 windowing and input with named keyboard/gamepad action mapping, application lifecycle and timing, framework-owned math, an OpenGL renderer with perspective camera matrices and persistent indexed mesh buffers, a Bullet rigid-body world, a type/property/method/enum reflection registry with metadata attributes, a lightweight hierarchical scene model, and rooted binary resource loading with shared handles and a weak cache. Scene objects support local transforms, cycle-checked parenting, world transforms, and subtree removal. Transform animation clips and a 48 kHz stereo PCM audio player are available. The UI module provides stack layout and pointer button interaction primitives; rendering and text widgets remain in progress. The optional editor module provides a reflection-backed property inspector model. Audio decoding and spatial playback and image/model decoding remain in progress.
+**Early foundation (0.17.0).** Artnae provides a C++20 library with SDL3 windowing and input with named keyboard/gamepad action mapping, application lifecycle and timing, framework-owned math, an OpenGL renderer with perspective camera matrices and persistent indexed mesh buffers, a Bullet rigid-body world, a type/property/method/enum reflection registry with metadata attributes, a lightweight hierarchical scene model, and rooted binary resource loading with shared handles and a weak cache. Scene objects support local transforms, cycle-checked parenting, world transforms, and subtree removal. Transform animation clips and a 48 kHz stereo PCM audio player are available. The UI module provides stack layout and pointer button interaction primitives; rendering and text widgets remain in progress. The optional editor module provides a reflection-backed property inspector model. Audio decoding and spatial playback and image/model decoding remain in progress.
 
 ## Design direction
 
@@ -41,6 +41,8 @@ cmake -S . -B /tmp/Artnae-build
 cmake --build /tmp/Artnae-build
 ctest --test-dir /tmp/Artnae-build --output-on-failure
 ```
+
+The standalone build also configures `ArtnaeFoundationExample` by default. Run it with `/tmp/Artnae-build/ArtnaeFoundationExample`; set `-DARTNAE_BUILD_EXAMPLES=OFF` to omit examples.
 
 ## Integration
 

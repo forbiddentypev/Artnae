@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Artnae VERSION 0.16.0 LANGUAGES C CXX)
+project(Artnae VERSION 0.17.0 LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(ARTNAE_BUILD_TESTS_DEFAULT ON)
@@ -8,6 +8,7 @@ else()
     set(ARTNAE_BUILD_TESTS_DEFAULT OFF)
 endif()
 option(ARTNAE_BUILD_TESTS "Build Artnae's self-contained tests" ${ARTNAE_BUILD_TESTS_DEFAULT})
+option(ARTNAE_BUILD_EXAMPLES "Build Artnae's small integration examples" ${ARTNAE_BUILD_TESTS_DEFAULT})
 
 set(GLM_BUILD_LIBRARY OFF CACHE BOOL "Build GLM's optional compiled library")
 set(GLM_BUILD_TESTS OFF CACHE BOOL "Build GLM's own tests")
@@ -66,6 +67,11 @@ add_library(Artnae STATIC
     src/UI/Layout.cpp
 )
 add_library(Artnae::Artnae ALIAS Artnae)
+
+if(ARTNAE_BUILD_EXAMPLES)
+    add_executable(ArtnaeFoundationExample Examples/FoundationExample.cpp)
+    target_link_libraries(ArtnaeFoundationExample PRIVATE Artnae::Artnae)
+endif()
 
 target_compile_features(Artnae PUBLIC cxx_std_20)
 target_include_directories(Artnae
