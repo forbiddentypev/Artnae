@@ -540,6 +540,15 @@ namespace
             "audio player reports playback before initialization");
         Check(Player.Initialize(ErrorMessage) && Player.Play(Clip, true, ErrorMessage) && Player.IsInitialized(),
             "audio player initializes a device and starts a PCM clip");
+        Artnae::Audio::PlaybackId FirstVoice = 0;
+        Artnae::Audio::PlaybackId SecondVoice = 0;
+        Check(Player.SetListenerPosition({}) &&
+                Player.PlayVoice(Clip, true, 0.7F, {-2.0F, 0.0F, 0.0F}, FirstVoice, ErrorMessage) &&
+                Player.PlayVoice(Clip, false, 0.4F, {3.0F, 0.0F, 0.0F}, SecondVoice, ErrorMessage) &&
+                FirstVoice != SecondVoice && Player.SetVoicePosition(FirstVoice, {-1.0F, 0.0F, 0.0F}),
+            "audio player mixes multiple voices with listener-relative positions");
+        Check(Player.StopVoice(FirstVoice) && !Player.StopVoice(FirstVoice),
+            "audio player stops an individual voice once");
         Player.Stop();
         Player.Shutdown();
         Check(!Player.IsInitialized(), "audio player stops and releases its device");

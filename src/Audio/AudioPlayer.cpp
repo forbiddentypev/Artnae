@@ -1,6 +1,7 @@
 #include <Artnae/Audio/AudioPlayer.hpp>
 
 #include <SDL3/SDL.h>
+#include <Artnae/Math/Functions.hpp>
 
 #include <algorithm>
 #include <array>
@@ -223,9 +224,7 @@ namespace Artnae::Audio
             SDL_QuitSubSystem(SDL_INIT_AUDIO);
         }
         std::lock_guard Lock(Mutex);
-        CurrentClip.reset();
-        SampleCursor = 0;
-        Looping = false;
+        Voices.clear();
     }
 
     bool AudioPlayer::IsInitialized() const noexcept
@@ -237,7 +236,9 @@ namespace Artnae::Audio
     bool AudioPlayer::Play(std::shared_ptr<const AudioClip> Clip, bool Loop, std::string& ErrorMessage)
     {
         ErrorMessage.clear();
-        if (!Clip || Clip->Samples.empty() || Clip->Samples.size() % 2 != 0)
+        if (!Clip || Clip->Samples.empty() || Clip->Samples.size() % 2 != 0 ||
+            !std::all_of(Clip->Samples.begin(), Clip->Samples.end(),
+                [](float Sample) { return std::isfinite(Sample); }))
         {
             ErrorMessage = "Cannot play an empty or invalid audio clip.";
             return false;
@@ -248,18 +249,101 @@ namespace Artnae::Audio
             ErrorMessage = "Audio player is not initialized.";
             return false;
         }
-        CurrentClip = std::move(Clip);
-        SampleCursor = 0;
-        Looping = Loop;
+        if (NextPlaybackId == 0)
+        {
+            ErrorMessage = "Audio playback identifier space is exhausted.";
+            return false;
+        }
+        Voices.clear();
+        try
+        {
+            Voices.push_back({NextPlaybackId, std::move(Clip), 0, Loop, 1.0F, {}});
+        }
+        catch (...)
+        {
+            ErrorMessage = "Could not allocate audio voice state.";
+            return false;
+        }
+        ++NextPlaybackId;
+        return true;
+    }
+
+    bool AudioPlayer::PlayVoice(std::shared_ptr<const AudioClip> Clip, bool Loop,
+        float Volume, Math::Vector3 Position, PlaybackId& Id, std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        Id = 0;
+        if (!Clip || Clip->Samples.empty() || Clip->Samples.size() % 2 != 0 ||
+            !std::all_of(Clip->Samples.begin(), Clip->Samples.end(),
+                [](float Sample) { return std::isfinite(Sample); }) ||
+            !std::isfinite(Volume) || Volume < 0.0F || Volume > 1.0F ||
+            !std::isfinite(Position.X) || !std::isfinite(Position.Y) || !std::isfinite(Position.Z))
+        {
+            ErrorMessage = "Voice clip, volume, or source position is invalid.";
+            return false;
+        }
+        std::lock_guard Lock(Mutex);
+        if (!Initialized)
+        {
+            ErrorMessage = "Audio player is not initialized.";
+            return false;
+        }
+        if (NextPlaybackId == 0)
+        {
+            ErrorMessage = "Audio playback identifier space is exhausted.";
+            return false;
+        }
+        if (Voices.size() >= MaximumVoices)
+        {
+            ErrorMessage = "Audio voice capacity has been reached.";
+            return false;
+        }
+        try
+        {
+            Voices.push_back({NextPlaybackId, std::move(Clip), 0, Loop, Volume, Position});
+        }
+        catch (...)
+        {
+            ErrorMessage = "Could not allocate audio voice state.";
+            return false;
+        }
+        Id = NextPlaybackId++;
+        return true;
+    }
+
+    bool AudioPlayer::StopVoice(PlaybackId Id) noexcept
+    {
+        std::lock_guard Lock(Mutex);
+        const auto Found = std::find_if(Voices.begin(), Voices.end(),
+            [Id](const Voice& Candidate) { return Candidate.Id == Id; });
+        if (Found == Voices.end()) return false;
+        Voices.erase(Found);
+        return true;
+    }
+
+    bool AudioPlayer::SetVoicePosition(PlaybackId Id, Math::Vector3 Position) noexcept
+    {
+        if (!std::isfinite(Position.X) || !std::isfinite(Position.Y) || !std::isfinite(Position.Z)) return false;
+        std::lock_guard Lock(Mutex);
+        const auto Found = std::find_if(Voices.begin(), Voices.end(),
+            [Id](const Voice& Candidate) { return Candidate.Id == Id; });
+        if (Found == Voices.end()) return false;
+        Found->Position = Position;
+        return true;
+    }
+
+    bool AudioPlayer::SetListenerPosition(Math::Vector3 Position) noexcept
+    {
+        if (!std::isfinite(Position.X) || !std::isfinite(Position.Y) || !std::isfinite(Position.Z)) return false;
+        std::lock_guard Lock(Mutex);
+        ListenerPosition = Position;
         return true;
     }
 
     void AudioPlayer::Stop() noexcept
     {
         std::lock_guard Lock(Mutex);
-        CurrentClip.reset();
-        SampleCursor = 0;
-        Looping = false;
+        Voices.clear();
     }
 
     void AudioPlayer::AudioCallback(void* UserData, ::SDL_AudioStream* Stream,
@@ -274,24 +358,31 @@ namespace Artnae::Audio
             ? static_cast<std::size_t>(AdditionalAmount) / sizeof(float) : 0;
         while (Remaining > 0)
         {
-            const std::size_t Count = std::min(Remaining, Scratch.size());
-            for (std::size_t Index = 0; Index < Count; ++Index)
+            const std::size_t Count = std::min(Remaining, Scratch.size()) & ~std::size_t{1};
+            if (Count == 0) break;
+            std::fill_n(Scratch.begin(), Count, 0.0F);
+            for (auto& Voice : Player.Voices)
             {
-                float Sample = 0.0F;
-                if (Player.CurrentClip && !Player.CurrentClip->Samples.empty())
+                const Math::Vector3 Relative = Math::Subtract(Voice.Position, Player.ListenerPosition);
+                const float Distance = Math::Length(Relative);
+                if (!std::isfinite(Distance)) continue;
+                const float Pan = Distance > 1.0e-6F ? std::clamp(Relative.X / Distance, -1.0F, 1.0F) : 0.0F;
+                const float Attenuation = Voice.Volume / (1.0F + 0.1F * Distance);
+                const float LeftGain = Attenuation * std::sqrt(1.0F - Pan);
+                const float RightGain = Attenuation * std::sqrt(1.0F + Pan);
+                for (std::size_t Index = 0; Index < Count; Index += 2)
                 {
-                    if (Player.SampleCursor >= Player.CurrentClip->Samples.size())
+                    if (Voice.SampleCursor + 1 >= Voice.Clip->Samples.size())
                     {
-                        if (Player.Looping) Player.SampleCursor = 0;
-                        else Player.SampleCursor = Player.CurrentClip->Samples.size();
+                        if (Voice.Looping) Voice.SampleCursor = 0;
+                        else continue;
                     }
-                    if (Player.SampleCursor < Player.CurrentClip->Samples.size())
-                    {
-                        Sample = std::clamp(Player.CurrentClip->Samples[Player.SampleCursor++], -1.0F, 1.0F);
-                    }
+                    Scratch[Index] += Voice.Clip->Samples[Voice.SampleCursor++] * LeftGain;
+                    Scratch[Index + 1] += Voice.Clip->Samples[Voice.SampleCursor++] * RightGain;
                 }
-                Scratch[Index] = Sample;
             }
+            for (std::size_t Index = 0; Index < Count; ++Index)
+                Scratch[Index] = std::clamp(Scratch[Index], -1.0F, 1.0F);
             const int Bytes = static_cast<int>(Count * sizeof(float));
             if (!SDL_PutAudioStreamData(Stream, Scratch.data(), Bytes)) break;
             Remaining -= Count;
