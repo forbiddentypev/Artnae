@@ -35,6 +35,12 @@ namespace
         float Value = 0.0F;
     };
 
+    enum class ReflectedMode : std::uint8_t
+    {
+        Idle = 0,
+        Driving = 1
+    };
+
     int Failures = 0;
 
     void Check(bool Condition, std::string_view Message)
@@ -211,6 +217,10 @@ namespace
             "reflection registers a numeric property");
         Check(Registry.RegisterProperty(Type, "Position", &ReflectedSettings::Position, ErrorMessage),
             "reflection registers a framework math property");
+        Check(Registry.RegisterTypeAttribute(Type, "Category", "Settings", ErrorMessage),
+            "reflection attaches metadata attributes to types");
+        Check(Registry.RegisterPropertyAttribute(Type, "Speed", "Units", "m/s", ErrorMessage),
+            "reflection attaches metadata attributes to properties");
         Check(!Registry.RegisterProperty(Type, "Speed", &ReflectedSettings::Speed, ErrorMessage),
             "reflection rejects duplicate property names");
 
@@ -235,9 +245,24 @@ namespace
 
         Artnae::Script::TypeDescriptor Descriptor;
         Check(Registry.FindType(Type, Descriptor) && Descriptor.Name == "Artnae.Tests.ReflectedSettings" &&
-                Descriptor.Properties.size() == 3,
+                Descriptor.Properties.size() == 3 && Descriptor.Attributes.size() == 1 &&
+                Descriptor.Properties[1].Attributes.size() == 1,
             "reflection exposes stable type and property metadata");
         Check(Registry.GetTypes().size() == 1, "reflection enumerates registered types deterministically");
+
+        const auto Mode = Registry.RegisterEnum<ReflectedMode>("Artnae.Tests.ReflectedMode", ErrorMessage);
+        Check(Mode != 0 && Registry.RegisterEnumValue(Mode, "Idle", ReflectedMode::Idle, ErrorMessage) &&
+                Registry.RegisterEnumValue(Mode, "Driving", ReflectedMode::Driving, ErrorMessage),
+            "reflection registers enum names and values");
+        Check(Registry.RegisterEnumAttribute(Mode, "Category", "Movement", ErrorMessage) &&
+                Registry.RegisterEnumValueAttribute(Mode, "Driving", "DisplayName", "Driving", ErrorMessage),
+            "reflection attaches metadata to enums and enum values");
+        Artnae::Script::EnumDescriptor EnumMetadata;
+        Check(Registry.FindEnum(Mode, EnumMetadata) && EnumMetadata.Values.size() == 2 &&
+                !EnumMetadata.Values[1].IsSigned && EnumMetadata.Values[1].UnsignedValue == 1 &&
+                EnumMetadata.Attributes.size() == 1 && EnumMetadata.Values[1].Attributes.size() == 1,
+            "reflection exposes enum values and attributes");
+        Check(Registry.GetEnums().size() == 1, "reflection enumerates registered enums deterministically");
 
         auto Other = std::make_shared<OtherReflectedType>();
         Check(!Registry.CreateHandle(Other, Type, ErrorMessage).IsValid() && !ErrorMessage.empty(),

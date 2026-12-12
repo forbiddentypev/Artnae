@@ -18,6 +18,7 @@
 namespace Artnae::Script
 {
     using TypeId = std::uint64_t;
+    using EnumId = std::uint64_t;
 
     enum class ValueKind
     {
@@ -32,10 +33,17 @@ namespace Artnae::Script
         Matrix4
     };
 
+    struct AttributeDescriptor
+    {
+        std::string Name;
+        std::string Value;
+    };
+
     struct PropertyDescriptor
     {
         std::string Name;
         ValueKind Kind = ValueKind::Float;
+        std::vector<AttributeDescriptor> Attributes;
     };
 
     struct TypeDescriptor
@@ -43,6 +51,24 @@ namespace Artnae::Script
         TypeId Id = 0;
         std::string Name;
         std::vector<PropertyDescriptor> Properties;
+        std::vector<AttributeDescriptor> Attributes;
+    };
+
+    struct EnumValueDescriptor
+    {
+        std::string Name;
+        bool IsSigned = true;
+        std::int64_t SignedValue = 0;
+        std::uint64_t UnsignedValue = 0;
+        std::vector<AttributeDescriptor> Attributes;
+    };
+
+    struct EnumDescriptor
+    {
+        EnumId Id = 0;
+        std::string Name;
+        std::vector<EnumValueDescriptor> Values;
+        std::vector<AttributeDescriptor> Attributes;
     };
 
     class ObjectHandle
@@ -74,7 +100,30 @@ namespace Artnae::Script
         template <typename T>
         [[nodiscard]] TypeId RegisterType(std::string Name, std::string& ErrorMessage)
         {
+            static_assert(!std::is_void_v<T>, "Reflected types cannot be void.");
             return RegisterTypeImpl(std::move(Name), std::type_index(typeid(T)), ErrorMessage);
+        }
+
+        template <typename T>
+        [[nodiscard]] EnumId RegisterEnum(std::string Name, std::string& ErrorMessage)
+        {
+            static_assert(std::is_enum_v<T>, "Registered enum metadata requires an enum type.");
+            return RegisterEnumImpl(std::move(Name), std::type_index(typeid(T)), ErrorMessage);
+        }
+
+        template <typename T>
+        [[nodiscard]] bool RegisterEnumValue(EnumId Id, std::string Name, T Value,
+            std::string& ErrorMessage)
+        {
+            static_assert(std::is_enum_v<T>, "Registered enum values require an enum type.");
+            using Underlying = std::underlying_type_t<T>;
+            static_assert(sizeof(Underlying) <= sizeof(std::uint64_t), "Enum values wider than 64 bits are unsupported.");
+            constexpr bool IsSigned = std::is_signed_v<Underlying>;
+            const Underlying RawValue = static_cast<Underlying>(Value);
+            const std::int64_t SignedValue = IsSigned ? static_cast<std::int64_t>(RawValue) : 0;
+            const std::uint64_t UnsignedValue = IsSigned ? 0 : static_cast<std::uint64_t>(RawValue);
+            return RegisterEnumValueImpl(Id, std::move(Name), IsSigned, SignedValue, UnsignedValue,
+                std::type_index(typeid(T)), ErrorMessage);
         }
 
         template <typename T, typename Member>
@@ -106,6 +155,15 @@ namespace Artnae::Script
                 std::type_index(typeid(Member)), Getter, Setter, ErrorMessage);
         }
 
+        [[nodiscard]] bool RegisterTypeAttribute(TypeId Id, std::string Name, std::string Value,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterPropertyAttribute(TypeId Id, std::string_view PropertyName,
+            std::string Name, std::string Value, std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterEnumAttribute(EnumId Id, std::string Name, std::string Value,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterEnumValueAttribute(EnumId Id, std::string_view ValueName,
+            std::string Name, std::string Value, std::string& ErrorMessage);
+
         template <typename T>
         [[nodiscard]] ObjectHandle CreateHandle(const std::shared_ptr<T>& Object, TypeId Id,
             std::string& ErrorMessage) const
@@ -123,6 +181,8 @@ namespace Artnae::Script
 
         [[nodiscard]] bool FindType(TypeId Id, TypeDescriptor& Descriptor) const;
         [[nodiscard]] std::vector<TypeDescriptor> GetTypes() const;
+        [[nodiscard]] bool FindEnum(EnumId Id, EnumDescriptor& Descriptor) const;
+        [[nodiscard]] std::vector<EnumDescriptor> GetEnums() const;
         [[nodiscard]] bool ReadProperty(const ObjectHandle& Object, std::string_view Name,
             std::any& Value, std::string& ErrorMessage) const;
         [[nodiscard]] bool WriteProperty(const ObjectHandle& Object, std::string_view Name,
@@ -155,6 +215,19 @@ namespace Artnae::Script
 
         [[nodiscard]] TypeId RegisterTypeImpl(std::string Name, std::type_index NativeType,
             std::string& ErrorMessage);
+        [[nodiscard]] EnumId RegisterEnumImpl(std::string Name, std::type_index NativeType,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterEnumValueImpl(EnumId Id, std::string Name, bool IsSigned,
+            std::int64_t SignedValue, std::uint64_t UnsignedValue,
+            std::type_index NativeType, std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterTypeAttributeImpl(TypeId Id, std::string Name, std::string Value,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterPropertyAttributeImpl(TypeId Id, std::string_view PropertyName,
+            std::string Name, std::string Value, std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterEnumAttributeImpl(EnumId Id, std::string Name, std::string Value,
+            std::string& ErrorMessage);
+        [[nodiscard]] bool RegisterEnumValueAttributeImpl(EnumId Id, std::string_view ValueName,
+            std::string Name, std::string Value, std::string& ErrorMessage);
         [[nodiscard]] bool RegisterPropertyImpl(TypeId Id, std::string Name, ValueKind Kind,
             std::type_index DeclaringType, std::type_index PropertyType,
             std::function<bool(const void*, std::any&, std::string&)> Getter,

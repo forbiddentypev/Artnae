@@ -23,12 +23,38 @@ namespace Artnae::Script
             std::type_index NativeType{typeid(void)};
             std::vector<RegisteredProperty> Properties;
         };
+
+        struct RegisteredEnum
+        {
+            EnumDescriptor Descriptor;
+            std::type_index NativeType{typeid(void)};
+        };
+
+        bool AddAttribute(std::vector<AttributeDescriptor>& Attributes, std::string Name,
+            std::string Value, std::string& ErrorMessage)
+        {
+            if (Name.empty())
+            {
+                ErrorMessage = "Reflected attribute names must not be empty.";
+                return false;
+            }
+            const auto Existing = std::find_if(Attributes.begin(), Attributes.end(),
+                [&Name](const AttributeDescriptor& Attribute) { return Attribute.Name == Name; });
+            if (Existing != Attributes.end())
+            {
+                ErrorMessage = "Reflected attribute name is already registered on this member.";
+                return false;
+            }
+            Attributes.push_back({std::move(Name), std::move(Value)});
+            return true;
+        }
     }
 
     struct TypeRegistry::Implementation
     {
         mutable std::shared_mutex Mutex;
         std::unordered_map<TypeId, RegisteredType> Types;
+        std::unordered_map<EnumId, RegisteredEnum> Enums;
     };
 
     ObjectHandle::ObjectHandle(
@@ -123,10 +149,199 @@ namespace Artnae::Script
             return false;
         }
 
-        Type->second.Descriptor.Properties.push_back({Name, Kind});
-        Type->second.Properties.push_back({{std::move(Name), Kind}, PropertyType,
+        Type->second.Descriptor.Properties.push_back({Name, Kind, {}});
+        Type->second.Properties.push_back({{std::move(Name), Kind, {}}, PropertyType,
             std::move(Getter), std::move(Setter)});
         return true;
+    }
+
+    EnumId TypeRegistry::RegisterEnumImpl(
+        std::string Name,
+        std::type_index NativeType,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        if (Name.empty())
+        {
+            ErrorMessage = "Reflected enum names must not be empty.";
+            return 0;
+        }
+        const EnumId Id = GetStableTypeId(Name);
+        std::unique_lock Lock(Impl->Mutex);
+        const auto Existing = Impl->Enums.find(Id);
+        if (Existing != Impl->Enums.end())
+        {
+            ErrorMessage = Existing->second.Descriptor.Name == Name
+                ? "Reflected enum name is already registered."
+                : "Stable reflected enum identifier collision detected.";
+            return 0;
+        }
+        RegisteredEnum Enum;
+        Enum.Descriptor.Id = Id;
+        Enum.Descriptor.Name = std::move(Name);
+        Enum.NativeType = NativeType;
+        Impl->Enums.emplace(Id, std::move(Enum));
+        return Id;
+    }
+
+    bool TypeRegistry::RegisterEnumValueImpl(
+        EnumId Id,
+        std::string Name,
+        bool IsSigned,
+        std::int64_t SignedValue,
+        std::uint64_t UnsignedValue,
+        std::type_index NativeType,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        if (Name.empty())
+        {
+            ErrorMessage = "Reflected enum value names must not be empty.";
+            return false;
+        }
+        std::unique_lock Lock(Impl->Mutex);
+        const auto Enum = Impl->Enums.find(Id);
+        if (Enum == Impl->Enums.end())
+        {
+            ErrorMessage = "Reflected enum identifier was not found.";
+            return false;
+        }
+        if (Enum->second.NativeType != NativeType)
+        {
+            ErrorMessage = "Enum value type does not match the registered enum.";
+            return false;
+        }
+        const auto Duplicate = std::find_if(Enum->second.Descriptor.Values.begin(),
+            Enum->second.Descriptor.Values.end(),
+            [&Name](const EnumValueDescriptor& Value) { return Value.Name == Name; });
+        if (Duplicate != Enum->second.Descriptor.Values.end())
+        {
+            ErrorMessage = "Reflected enum value name is already registered.";
+            return false;
+        }
+        Enum->second.Descriptor.Values.push_back(
+            {std::move(Name), IsSigned, SignedValue, UnsignedValue, {}});
+        return true;
+    }
+
+    bool TypeRegistry::RegisterTypeAttributeImpl(
+        TypeId Id,
+        std::string Name,
+        std::string Value,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        std::unique_lock Lock(Impl->Mutex);
+        const auto Type = Impl->Types.find(Id);
+        if (Type == Impl->Types.end())
+        {
+            ErrorMessage = "Reflected type identifier was not found.";
+            return false;
+        }
+        return AddAttribute(Type->second.Descriptor.Attributes, std::move(Name), std::move(Value), ErrorMessage);
+    }
+
+    bool TypeRegistry::RegisterPropertyAttributeImpl(
+        TypeId Id,
+        std::string_view PropertyName,
+        std::string Name,
+        std::string Value,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        std::unique_lock Lock(Impl->Mutex);
+        const auto Type = Impl->Types.find(Id);
+        if (Type == Impl->Types.end())
+        {
+            ErrorMessage = "Reflected type identifier was not found.";
+            return false;
+        }
+        const auto Property = std::find_if(Type->second.Properties.begin(), Type->second.Properties.end(),
+            [PropertyName](const RegisteredProperty& Candidate)
+            {
+                return Candidate.Descriptor.Name == PropertyName;
+            });
+        if (Property == Type->second.Properties.end())
+        {
+            ErrorMessage = "Reflected property name was not found.";
+            return false;
+        }
+        const bool Added = AddAttribute(Property->Descriptor.Attributes, Name, Value, ErrorMessage);
+        if (Added)
+        {
+            const auto PublicProperty = std::find_if(Type->second.Descriptor.Properties.begin(),
+                Type->second.Descriptor.Properties.end(),
+                [PropertyName](const PropertyDescriptor& Candidate) { return Candidate.Name == PropertyName; });
+            PublicProperty->Attributes.push_back({std::move(Name), std::move(Value)});
+        }
+        return Added;
+    }
+
+    bool TypeRegistry::RegisterEnumAttributeImpl(
+        EnumId Id,
+        std::string Name,
+        std::string Value,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        std::unique_lock Lock(Impl->Mutex);
+        const auto Enum = Impl->Enums.find(Id);
+        if (Enum == Impl->Enums.end())
+        {
+            ErrorMessage = "Reflected enum identifier was not found.";
+            return false;
+        }
+        return AddAttribute(Enum->second.Descriptor.Attributes, std::move(Name), std::move(Value), ErrorMessage);
+    }
+
+    bool TypeRegistry::RegisterEnumValueAttributeImpl(
+        EnumId Id,
+        std::string_view ValueName,
+        std::string Name,
+        std::string Value,
+        std::string& ErrorMessage)
+    {
+        ErrorMessage.clear();
+        std::unique_lock Lock(Impl->Mutex);
+        const auto Enum = Impl->Enums.find(Id);
+        if (Enum == Impl->Enums.end())
+        {
+            ErrorMessage = "Reflected enum identifier was not found.";
+            return false;
+        }
+        const auto Entry = std::find_if(Enum->second.Descriptor.Values.begin(),
+            Enum->second.Descriptor.Values.end(),
+            [ValueName](const EnumValueDescriptor& Candidate) { return Candidate.Name == ValueName; });
+        if (Entry == Enum->second.Descriptor.Values.end())
+        {
+            ErrorMessage = "Reflected enum value name was not found.";
+            return false;
+        }
+        return AddAttribute(Entry->Attributes, std::move(Name), std::move(Value), ErrorMessage);
+    }
+
+    bool TypeRegistry::RegisterTypeAttribute(TypeId Id, std::string Name, std::string Value,
+        std::string& ErrorMessage)
+    {
+        return RegisterTypeAttributeImpl(Id, std::move(Name), std::move(Value), ErrorMessage);
+    }
+
+    bool TypeRegistry::RegisterPropertyAttribute(TypeId Id, std::string_view PropertyName,
+        std::string Name, std::string Value, std::string& ErrorMessage)
+    {
+        return RegisterPropertyAttributeImpl(Id, PropertyName, std::move(Name), std::move(Value), ErrorMessage);
+    }
+
+    bool TypeRegistry::RegisterEnumAttribute(EnumId Id, std::string Name, std::string Value,
+        std::string& ErrorMessage)
+    {
+        return RegisterEnumAttributeImpl(Id, std::move(Name), std::move(Value), ErrorMessage);
+    }
+
+    bool TypeRegistry::RegisterEnumValueAttribute(EnumId Id, std::string_view ValueName,
+        std::string Name, std::string Value, std::string& ErrorMessage)
+    {
+        return RegisterEnumValueAttributeImpl(Id, ValueName, std::move(Name), std::move(Value), ErrorMessage);
     }
 
     ObjectHandle TypeRegistry::CreateHandleImpl(
@@ -181,6 +396,33 @@ namespace Artnae::Script
         }
         std::sort(Result.begin(), Result.end(),
             [](const TypeDescriptor& Left, const TypeDescriptor& Right) { return Left.Id < Right.Id; });
+        return Result;
+    }
+
+    bool TypeRegistry::FindEnum(EnumId Id, EnumDescriptor& Descriptor) const
+    {
+        std::shared_lock Lock(Impl->Mutex);
+        const auto Enum = Impl->Enums.find(Id);
+        if (Enum == Impl->Enums.end())
+        {
+            return false;
+        }
+        Descriptor = Enum->second.Descriptor;
+        return true;
+    }
+
+    std::vector<EnumDescriptor> TypeRegistry::GetEnums() const
+    {
+        std::shared_lock Lock(Impl->Mutex);
+        std::vector<EnumDescriptor> Result;
+        Result.reserve(Impl->Enums.size());
+        for (const auto& [Id, Enum] : Impl->Enums)
+        {
+            (void)Id;
+            Result.push_back(Enum.Descriptor);
+        }
+        std::sort(Result.begin(), Result.end(),
+            [](const EnumDescriptor& Left, const EnumDescriptor& Right) { return Left.Id < Right.Id; });
         return Result;
     }
 
